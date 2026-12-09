@@ -1,6 +1,9 @@
 [Unit]
 Description=SwimCoach Pro API
-After=network.target
+After=network.target postgresql.service
+Wants=postgresql.service
+# Keep retrying if the database is slow to come up after a reboot (2026-12-07 outage).
+StartLimitIntervalSec=0
 
 [Service]
 User=swimming
@@ -8,6 +11,7 @@ Group=swimming
 EnvironmentFile=/etc/swimming/app.env
 ExecStart=/opt/swimming/current/swimming-api
 Restart=on-failure
+RestartSec=5
 NoNewPrivileges=true
 # Note photos, recordings and videos live in /var/lib/swimming/media (STATE_DIRECTORY), outside releases.
 StateDirectory=swimming
