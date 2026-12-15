@@ -86,3 +86,55 @@ a.action-link,.sidebar nav a{display:block;min-height:44px;padding:11px 18px;bor
 .segment { flex: 1 0 auto; white-space: nowrap; min-height: 44px; padding: 8px 6px; border: 0; border-radius: 9px; background: transparent; color: #39665e; font-weight: 600; }
 .segment-active { background: #fff; color: #176a65; box-shadow: 0 1px 3px #173e3a1f; }
 .note-media{display:grid;gap:10px;margin:10px 0}.note-media img,.note-media video{display:block;max-width:100%;max-height:360px;border-radius:8px}.note-media audio{width:100%}.link-list li article{flex:1;min-width:0}.note-media-picker{display:grid;gap:8px;margin:12px 0}.attachment-list{list-style:none;padding:0;margin:0}.attachment-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;overflow-wrap:anywhere}
+
+.pool-week { margin: 16px 0; }
+.pool-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.pool-days section { border-radius: 10px; background: white; padding: 10px 6px; }
+.pool-days section > div, .pool-closed { background: #e1f4ed; margin-top: 8px; padding: 9px; border-radius: 8px; line-height: 1.55; }
+.pool-days section .limited { background: #fff1cb; }
+.pool-days section .full { background: #e8edef; }
+.pool-days a { display: block; color: inherit; text-decoration: none; }
+.pool-days a:hover, .lesson-counts summary:hover { text-decoration: underline; }
+.pool-closed { background: #fce7e5; color: #92281f; }
+.lesson-counts summary, .lesson-counts a, details.panel > summary { cursor: pointer; padding: 12px 0; min-height: 44px; }
+.lesson-counts a { display: block; }
+@media (max-width: 1050px) {
+  .pool-days { grid-template-columns: 1fr; }
+  .pool-days section { padding: 12px; }
+}
+
+.week-tabs,.week-nav,.week-options,.seat-key { display:flex; align-items:center; gap:8px; justify-content:space-between }
+.week-tabs { background:#e5eeed; padding:4px; border-radius:14px; margin:16px 0 8px }
+.week-tabs button,.week-nav button,.week-options button { flex:1; color:#24544e; background:transparent; min-height:44px; border:0; padding:6px; border-radius:10px; font-size:14px }
+.week-tabs button[aria-pressed=true],.week-options button[aria-pressed=true] { background:#176a65; color:white }
+.week-tabs button[aria-expanded=true] { background:white }
+.week-nav button { flex:none; width:44px; font-size:25px; background:white; line-height:1 }
+.week-nav { padding:6px 0; font-size:18px }
+.week-options select,.week-options button { width:48%; margin:0; border:1px solid #c4d8d4; background:white; font-size:14px; min-height:44px }
+.week-key { font-size:13px; margin:16px 0 10px; color:#355e5a }
+.coach-week table { border-collapse:separate; border-spacing:0; width:100%; table-layout:fixed; background:white; border-radius:12px; font-size:12px; font-variant-numeric:tabular-nums }
+.coach-week th,.coach-week td { text-align:center; padding:0; border-bottom:1px solid #edf2f1; height:55px; color:#476862 }
+.coach-week th:first-child { width:44px }
+.coach-week thead th { position:sticky; top:0; background:#e5eeed; z-index:1 }
+.coach-week th.today { background:#145f5b; color:white; border-radius:8px }
+.coach-week table strong { display:block; margin-top:3px; font-size:14px }
+.coach-week td { color:#a8bab6 }
+.coach-week .shut { background:#fbe3e2; color:#983734 }
+.coach-week td button { display:block; width:100%; padding:3px 0; border:1px solid white; border-radius:9px; background:#cdf1e0; color:#0e5945; min-height:52px; font-size:11px; overflow-wrap:anywhere }
+.coach-week td .sold { background:#e4e8eb; color:#4c5c65 }
+.coach-week td .low { background:#ffebbb; color:#804907 }
+.seat-key { margin:14px 0; font-size:12px; flex-wrap:wrap }
+.seat-key span:before { content:""; display:inline-block; border-radius:50%; width:9px; height:9px; margin-right:5px; background:#55bb94 }
+.seat-key span:nth-child(2):before { background:#edb650 }
+.seat-key span:nth-child(3):before { background:#acb9c1 }
+.seat-key span:nth-child(4):before { background:#de7773 }
+.coach-week dialog { position:fixed; width:min(100%,640px); max-width:100%; margin:auto auto 0; border:0; border-radius:22px 22px 0 0; padding:0 16px 24px; color:inherit; max-height:85dvh; overscroll-behavior:contain }
+.coach-week dialog::backdrop { background:#0d2a2a66 }
+.coach-week dialog .week-nav { position:sticky; top:0; background:white; z-index:1 }
+.coach-week dialog .panel { padding:10px }
+body:has(.coach-week dialog[open]) { overflow:hidden }
+@media(max-width:400px){.coach-week table { margin-inline:-12px; width:calc(100% + 24px) }}
+.phone-coach .page-heading p { display:none }
+.phone-coach .page-heading { margin-bottom:0 }
+.coach-week .lesson-counts summary strong { display:inline }
+.coach-week dialog .week-nav + p { margin:2px 0 14px }

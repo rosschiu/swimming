@@ -96,6 +96,22 @@ test('guardian and coach land on a phone home with the next lesson, credits and 
   await roster.click();
   await expect(page).toHaveURL(/\/schedule\/[^/]+\/roster$/);
   await expect(page.getByRole('region', { name: 'Class roster' })).toBeVisible();
+  await page.goto('/schedule');
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.locator('#schedule-from').fill(date);
+  await page.locator('#schedule-to').fill(new Date(Date.parse(date) + 6 * 86400000).toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const session = page.getByRole('button', { name: new RegExp(kind.name) });
+  await expect(session).toContainText('3/4');
+  await expect(page.locator('.coach-week thead th')).toHaveCount(8);
+  await expectNoSidewaysScroll(page);
+  await session.click();
+  await page.locator('summary').filter({ hasText: swimmer.name }).click();
+  await expect(page.getByText('Package 2 · Enrolled 1 · Attended 0')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(session).toBeVisible();
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.getByRole('button', { name: /View roster/ })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
 

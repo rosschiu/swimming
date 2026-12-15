@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import Schedule from './Schedule';
@@ -151,7 +151,7 @@ it('offers all 20 venues and 10 coaches and submits the selected date and catalo
   const api = vi.fn(async (path: string) => response({ items: path.endsWith('/venues') ? venues : path.includes('/users') ? coaches : path.endsWith('/class-types') ? [classType] : path.includes('/classes?') ? week : [] }));
   vi.stubGlobal('fetch', api); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
-  await screen.findByRole('option', { name: 'Pool 19' });
+  await within(screen.getByLabelText('Filter venue')).findByRole('option', { name: 'Pool 19' });
   await screen.findByRole('heading', { name: 'Weekly class 49' });
   expect(screen.getAllByRole('heading', { name: /Weekly class \d/ })).toHaveLength(50);
   expect(screen.getByRole('heading', { name: 'Weekly class 0' })).toBeVisible();

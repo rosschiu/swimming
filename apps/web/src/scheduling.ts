@@ -27,3 +27,16 @@ export function bookingCreditCovers(expiresOn: string | null, lesson: ClassSessi
   // Date.parse truncates precision below a millisecond.
   return end < cutoff || (end === cutoff && !/\.\d{3}\d*[1-9]\d*(?:Z|[+-])/.test(lesson.endsAt));
 }
+
+export type PoolClosure = components['schemas']['PoolClosure'];
+export function closureReason(reason: PoolClosure['reason'], t: Translate) {
+  return { maintenance: t('Maintenance', '保養'), cleaning: t('Cleaning', '清潔'), repair: t('Repair', '維修'), open: t('Reopen', '重新開放') }[reason];
+}
+
+export function levelCapacity(level: string | undefined, fallback: number) {
+  switch (level?.trim().toLowerCase()) {
+    case 'elementary': case '初班': case '初級': return 3;
+    case 'advanced': case '高班': case '高級': return 8;
+    default: return fallback;
+  }
+}

@@ -41,7 +41,8 @@ type ClassInput struct {
 	Capacity    int       `json:"capacity"`
 }
 type ClassSession struct {
-	ID string `json:"id"`
+	Reserved *int   `json:"reserved,omitempty"`
+	ID       string `json:"id"`
 	ClassInput
 	VenueName        string  `json:"venueName"`
 	Region           string  `json:"region"`
@@ -104,6 +105,7 @@ func dateRange(from, to string) (time.Time, time.Time, error) {
 	return start, end.AddDate(0, 0, 1), nil
 }
 func (a *API) schedulingRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("PUT /api/v1/pool-closures", a.auth(a.setPoolClosure))
 	mux.HandleFunc("GET /api/v1/settings/scheduling", a.auth(a.getSchedulingSettings))
 	mux.HandleFunc("PATCH /api/v1/settings/scheduling", a.auth(a.updateSchedulingSettings))
 	mux.HandleFunc("GET /api/v1/venues", a.auth(a.listVenues))
@@ -478,7 +480,7 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 		fail(w, 422, "validation_error", "Provide valid Hong Kong dates spanning 1–93 days and a valid region")
 		return
 	}
-	rows, err := a.db.Query(r.Context(), "SELECT "+classColumns+classJoin+" WHERE c.starts_at>=$1 AND c.starts_at<$2 AND ($3<>'coach' OR c.coach_id=$4) AND ($5='' OR c.coach_id=$5) AND ($6='' OR c.venue_id=$6) AND ($7='' OR v.region=$7) ORDER BY c.starts_at,c.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), region)
+	rows, err := a.db.Query(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.starts_at>=$1 AND c.starts_at<$2 AND ($3<>'coach' OR c.coach_id=$4) AND ($5='' OR c.coach_id=$5) AND ($6='' OR c.venue_id=$6) AND ($7='' OR v.region=$7) ORDER BY c.starts_at,c.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), region)
 	if err != nil {
 		internal(w, err)
 		return
@@ -486,7 +488,8 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 	defer rows.Close()
 	items := []ClassSession{}
 	for rows.Next() {
-		x, err := scanClass(rows)
+		var x ClassSession
+		err := rows.Scan(append(x.fields(), &x.Reserved)...)
 		if err != nil {
 			internal(w, err)
 			return
@@ -497,7 +500,20 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 		internal(w, err)
 		return
 	}
-	respond(w, 200, map[string]any{"items": items})
+	rows, err = a.db.Query(r.Context(), `SELECT v.name,p.venue_id,to_char(p.closed_on,'YYYY-MM-DD'),p.reason
+ FROM pool_closures p JOIN venues v ON v.id=p.venue_id
+ WHERE p.closed_on >= $1::date AND p.closed_on < $2::date AND ($3='' OR p.venue_id=$3) AND ($4='' OR v.region=$4)
+ ORDER BY p.closed_on,p.venue_id`, start.Format("2006-01-02"), end.Format("2006-01-02"), r.URL.Query().Get("venueId"), region)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	closures, err := pgx.CollectRows(rows, scanClosure)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	respond(w, 200, map[string]any{"items": items, "closures": closures})
 }
 func (a *API) getClass(w http.ResponseWriter, r *http.Request, s Session) {
 	x, err := scanClass(a.db.QueryRow(r.Context(), "SELECT "+classColumns+classJoin+" WHERE c.id=$1 AND ($2<>'coach' OR c.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID))
@@ -552,6 +568,25 @@ func checkClass(w http.ResponseWriter, r *http.Request, tx pgx.Tx, x ClassInput,
 		return false
 	} else if err != nil {
 		internal(w, err)
+		return false
+	}
+	var closed bool
+	var level string
+	err := tx.QueryRow(r.Context(), `SELECT lower(trim(level)),EXISTS(SELECT FROM pool_closures WHERE venue_id=$1
+ AND closed_on::timestamp AT TIME ZONE 'Asia/Hong_Kong' < $3
+ AND (closed_on+1)::timestamp AT TIME ZONE 'Asia/Hong_Kong' > $2)
+ FROM class_types WHERE id=$4`, x.VenueID, x.StartsAt, x.EndsAt, x.ClassTypeID).Scan(&level, &closed)
+	if err != nil {
+		internal(w, err)
+		return false
+	}
+	if (x.Capacity > 3 && (level == "elementary" || level == "初班" || level == "初級")) ||
+		(x.Capacity > 8 && (level == "advanced" || level == "高班" || level == "高級")) {
+		fail(w, 422, "validation_error", "Elementary classes have at most 3 seats and advanced classes at most 8")
+		return false
+	}
+	if closed {
+		fail(w, 409, "pool_closed", "This pool is closed on the selected date")
 		return false
 	}
 	conflict, err := classConflict(r.Context(), tx, x, id)

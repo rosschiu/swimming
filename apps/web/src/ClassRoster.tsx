@@ -177,7 +177,17 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
           const audit: Route = { view: 'audit', auditEntityId: entry.bookingId };
           const markedAt = entry.attendance?.markedAt;
           return <li key={entry.bookingId}>
-          <div><strong>{entry.studentName}</strong><span className="muted">{entry.level}</span>
+          <div>{entry.credits === undefined ? <strong>{entry.studentName}</strong> : <details className="lesson-counts">
+              <summary><strong>{entry.studentName}</strong> · {t('Lesson record', '堂數紀錄')}</summary>
+              <p>{t('Package', '套票')} {entry.credits} · {t('Enrolled', '已報名')} {entry.enrolled} · {t('Attended', '已出席')} {entry.attended}</p>
+              {entry.makeups?.map(m => {
+                const target: Route = { view: 'schedule', classId: m.classId };
+                return <a key={m.classId} href={routePath(target)} onClick={event => follow?.(event, target)}>
+                  {t('Makeup roster', '補堂名單')} · {hkDate(new Date(m.startsAt))} {hkTime(m.startsAt)} · {m.venue} →
+                </a>;
+              })}
+            </details>}
+            <span className="muted">{entry.level}{entry.makeups?.some(m => m.classId === classId) && t(' · Makeup', ' · 補堂')}</span>
             {evidence && markedAt && <>
               <p>{t('Recorded by', '記錄者')} {evidence.recordedBy} · <time dateTime={markedAt}>{hkDate(new Date(markedAt))} {hkTime(markedAt)}</time> {t('Hong Kong time', '香港時間')}</p>
               {evidence.hasAudit && <a href={routePath(audit)} onClick={event => follow?.(event, audit)}>{t('View attendance audit', '查看出席操作紀錄')}</a>}

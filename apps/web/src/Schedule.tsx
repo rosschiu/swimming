@@ -1,11 +1,13 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import type { Route } from './navigation';
+import { routePath, type Route } from './navigation';
+import CoachWeek from './CoachWeek';
+import { useCompactLayout } from './Navigation';
 import ClassRoster from './ClassRoster';
 import CancellationImpact from './CancellationImpact';
 import SubstituteCoach from './SubstituteCoach';
 import { APIError, type User } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
-import { hkDate, hkTime, rangeEnd, regionNames, type Venue, type ClassType, type ClassSession, type ClassSeries, type AdminUser } from './scheduling';
+import { hkDate, hkTime, rangeEnd, closureReason, levelCapacity, type PoolClosure, regionNames, type Venue, type ClassType, type ClassSession, type ClassSeries, type AdminUser } from './scheduling';
 
 export default function Schedule({ csrfToken, expired, t, role, follow }: ProtectedProps & { role: User['role']; follow?: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void }) {
   const api = useProtectedRequest(expired);
@@ -43,7 +45,37 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
   const weekdays = [t('Monday', '星期一'), t('Tuesday', '星期二'), t('Wednesday', '星期三'), t('Thursday', '星期四'), t('Friday', '星期五'), t('Saturday', '星期六'), t('Sunday', '星期日')];
   const admin = role === 'admin';
 
-  async function load() {
+  const [closures, setClosures] = useState<PoolClosure[]>([]);
+  const [first, last] = loadedRange.split('–');
+  const compact = useCompactLayout();
+  const phoneCoach = compact && role === 'coach';
+  const [list, setList] = useState(false);
+  const [filters, setFilters] = useState(false);
+  const week = first && last === rangeEnd(first);
+  const dayAt = (offset: number) => hkDate(new Date(Date.parse(first) + offset * 86400000));
+  function shiftWeek(offset: number) {
+    const start = dayAt(offset);
+    setFrom(start); setTo(rangeEnd(start));
+    void load(start, rangeEnd(start));
+  }
+
+  async function updatePool(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api('/pool-closures', { method: 'PUT', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(body) });
+      setNotice(t('Pool schedule updated.', '泳池時間表已更新。'));
+      await load();
+    } catch (e) {
+      if (!isAborted(e)) setError(e instanceof APIError && e.status === 409
+        ? t('Move or cancel all classes at this pool on that day first.', '請先取消或調動當天在此泳池的所有課堂。')
+        : t('Could not update the pool schedule.', '未能更新泳池時間表。'));
+    } finally { setBusy(false); }
+  }
+
+  async function load(start = from, end = to) {
+    const from = start, to = end;
     const current = ++listGeneration.current;
     setRosterClassId(null);
     if (!from || !to || to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 92) { setError(t('Choose a date range of at most 93 days, with the end on or after the start.', '請選擇最多 93 日的日期範圍，結束日期不可早於開始日期。')); setLoading(false); return; }
@@ -54,12 +86,12 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
     if (regionFilter) query.set('region', regionFilter);
     try {
       const results = await Promise.all([
-        api<{items: ClassSession[]}>(`/classes?${query}`), api<{items: Venue[]}>('/venues'), api<{items: ClassType[]}>('/class-types'),
+        api<{items: ClassSession[]; closures?: PoolClosure[]}>(`/classes?${query}`), api<{items: Venue[]}>('/venues'), api<{items: ClassType[]}>('/class-types'),
         admin ? api<{items: AdminUser[]}>('/users?role=coach') : Promise.resolve({ items: [] }),
         admin ? api<{items: ClassSeries[]}>(`/class-series?${new URLSearchParams({ from, to })}`) : Promise.resolve({ items: [] }),
       ]);
       if (current !== listGeneration.current) return;
-      setLoadedRange(`${from}–${to}`); setClasses(results[0].items); setVenues(results[1].items); setTypes(results[2].items); setCoaches(results[3].items); setSeries(results[4].items);
+      setClosures(results[0].closures ?? []); setLoadedRange(`${from}–${to}`); setClasses(results[0].items); setVenues(results[1].items); setTypes(results[2].items); setCoaches(results[3].items); setSeries(results[4].items);
     } catch (e) { if (current === listGeneration.current && !isAborted(e)) { setClasses([]); setSeries([]); setLoadedRange(''); setError(t('Could not load the schedule. Please retry.', '未能載入時間表，請重試。')); } }
     finally { if (current === listGeneration.current) setLoading(false); }
   }
@@ -80,18 +112,63 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
     try {
       const saved = await api<ClassSession | ClassSeries>(form === 'series' ? '/class-series' : `/classes${editing ? `/${editing.id}` : ''}`, { method: editing ? 'PATCH' : 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify(input) });
       setNotice('sessions' in saved ? t(`Weekly series created with ${saved.sessions.length} classes.`, `已建立每週系列，共 ${saved.sessions.length} 堂。`) : t('Class saved. Check the date filter if it falls outside the current view.', '已儲存課堂。如不在目前範圍內，請調整日期篩選。')); setForm(null); setEditing(null); await load();
-    } catch (e) { if (!isAborted(e)) setError(e instanceof APIError && e.code === 'substitution_required' ? t('This class has bookings. Use Substitute coach so families and both coaches are told.', '此課堂已有預約，請使用「代課教練」，以便通知家庭及兩位教練。') : e instanceof APIError && e.status === 409 ? t('This class changed or conflicts with the coach’s schedule or travel time. Your entries are preserved; review the schedule before retrying.', '此課堂已變更，或與教練時間表及交通時間衝突。已保留輸入內容，請檢查時間表後再試。') + (e.message ? ` (${e.message})` : '') : t('Could not save the class. Your entries are preserved; check the details and try again.', '未能儲存課堂。已保留輸入內容，請檢查後再試。')); }
+    } catch (e) { if (!isAborted(e)) setError(e instanceof APIError && e.code === 'pool_closed' ? t('The pool is closed on a selected date.', '泳池在所選日期暫停開放。') : e instanceof APIError && e.code === 'substitution_required' ? t('This class has bookings. Use Substitute coach so families and both coaches are told.', '此課堂已有預約，請使用「代課教練」，以便通知家庭及兩位教練。') : e instanceof APIError && e.status === 409 ? t('This class changed or conflicts with the coach’s schedule or travel time. Your entries are preserved; review the schedule before retrying.', '此課堂已變更，或與教練時間表及交通時間衝突。已保留輸入內容，請檢查時間表後再試。') + (e.message ? ` (${e.message})` : '') : t('Could not save the class. Your entries are preserved; check the details and try again.', '未能儲存課堂。已保留輸入內容，請檢查後再試。')); }
     finally { setBusy(false); }
   }
   const selectableVenues = venues.filter(v => v.active || v.id === editing?.venueId);
   const selectableTypes = types.filter(c => c.active || c.id === editing?.classTypeId);
   const selectableCoaches = coaches.filter(c => c.active || c.id === editing?.coachId);
-  return <section><div className="page-heading"><div><p className="eyebrow">{t('SCHOOL TIMETABLE', '學校時間表')}</p><h1>{role === 'coach' ? t('Your teaching schedule', '你的授課時間表') : admin ? t('Class schedule', '課堂時間表') : t('Class catalogue', '課堂目錄')}</h1><p className="muted">{role === 'coach' ? t('Classes assigned to you. All dates and times are Hong Kong time.', '獲分配給你的課堂。所有日期及時間均為香港時間。') : t('All dates and times are Hong Kong time.', '所有日期及時間均為香港時間。')}</p>{!admin && role !== 'coach' && <p className="catalogue-note">{t('This is the school’s class catalogue, not your bookings.', '這是學校課堂目錄，並非你的預約。')}</p>}</div>{admin && <div className="heading-actions"><button disabled={busy || loading} onClick={() => newClass('single')}>{t('Add class', '新增課堂')}</button><button className="outline" disabled={busy || loading} onClick={() => newClass('series')}>{t('Add weekly series', '新增每週系列')}</button></div>}</div>
+  return <section className={phoneCoach ? "phone-coach" : undefined}><div className="page-heading"><div><p className="eyebrow">{t('SCHOOL TIMETABLE', '學校時間表')}</p><h1>{role === 'coach' ? t('Your teaching schedule', '你的授課時間表') : admin ? t('Class schedule', '課堂時間表') : t('Class catalogue', '課堂目錄')}</h1><p className="muted">{role === 'coach' ? t('Classes assigned to you. All dates and times are Hong Kong time.', '獲分配給你的課堂。所有日期及時間均為香港時間。') : t('All dates and times are Hong Kong time.', '所有日期及時間均為香港時間。')}</p>{!admin && role !== 'coach' && <p className="catalogue-note">{t('This is the school’s class catalogue, not your bookings.', '這是學校課堂目錄，並非你的預約。')}</p>}</div>{admin && <div className="heading-actions"><button disabled={busy || loading} onClick={() => newClass('single')}>{t('Add class', '新增課堂')}</button><button className="outline" disabled={busy || loading} onClick={() => newClass('series')}>{t('Add weekly series', '新增每週系列')}</button></div>}</div>
     {error && <p role="alert" className="error">{error}</p>}{notice && <p role="status" className="success">{notice}</p>}
-    {form && <section className="panel"><h2>{form === 'series' ? t('New weekly series', '新增每週系列') : editing ? t('Edit class', '編輯課堂') : t('New class', '新增課堂')}</h2>{editing?.seriesId && <p className="muted">{t('This changes only this session, not the other classes in its weekly series.', '此操作只更改這一堂，不影響系列的其他課堂。')}</p>}<form onSubmit={save} className="field-grid"><div><label htmlFor="class-venue">{t('Class venue', '課堂場地')}</label><select id="class-venue" required value={venueId} onChange={e => setVenueId(e.target.value)}><option value="">{t('Choose a venue', '選擇場地')}</option>{selectableVenues.map(v => <option key={v.id} value={v.id}>{v.name}{!v.active ? ` (${t('archived', '已封存')})` : ''}</option>)}</select></div><div><label htmlFor="class-type">{t('Class type', '班別')}</label><select id="class-type" required value={classTypeId} onChange={e => setClassTypeId(e.target.value)}><option value="">{t('Choose a class type', '選擇班別')}</option>{selectableTypes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></div><div><label htmlFor="class-coach">{t('Assigned coach', '授課教練')}</label><select id="class-coach" required value={coachId} onChange={e => setCoachId(e.target.value)}><option value="">{t('Choose a coach', '選擇教練')}</option>{selectableCoaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div><label htmlFor="class-capacity">{t('Capacity', '名額')}</label><input id="class-capacity" type="number" min={1} max={2147483647} step={1} required value={capacity} onChange={e => setCapacity(Number(e.target.value))}/></div><div><label htmlFor="class-date">{form === 'series' ? t('Series start date', '系列開始日期') : t('Class date', '課堂日期')}</label><input id="class-date" type="date" required value={date} onChange={e => { setDate(e.target.value); if (form === 'single' && (!editing || endDate === date)) setEndDate(e.target.value); }}/></div>{form === 'single' && <div><label htmlFor="class-end-date">{t('Class end date', '課堂結束日期')}</label><input id="class-end-date" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div>}{form === 'series' && <><div><label htmlFor="series-end">{t('Series end date', '系列結束日期')}</label><input id="series-end" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div><div><label htmlFor="series-weekday">{t('Repeat every', '每週重複')}</label><select id="series-weekday" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{weekdays.map((day, i) => <option value={i + 1} key={day}>{day}</option>)}</select></div></>}<div><label htmlFor="class-start">{t('Start time (Hong Kong)', '開始時間（香港）')}</label><input id="class-start" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)}/></div><div><label htmlFor="class-end">{t('End time (Hong Kong)', '結束時間（香港）')}</label><input id="class-end" type="time" required value={endTime} onChange={e => setEndTime(e.target.value)}/></div><div className="form-actions full-row"><button disabled={busy}>{form === 'series' ? t('Create weekly series', '建立每週系列') : t('Save class', '儲存課堂')}</button><button type="button" className="outline" disabled={busy} onClick={() => { setForm(null); setEditing(null); setError(''); }}>{t('Cancel', '取消')}</button></div></form></section>}
-    <form onSubmit={e => { e.preventDefault(); void load(); }} className="panel schedule-filters section-gap"><div><label htmlFor="schedule-from">{t('From date', '開始日期')}</label><input id="schedule-from" type="date" required value={from} onChange={e => setFrom(e.target.value)}/></div><div><label htmlFor="schedule-to">{t('To date', '結束日期')}</label><input id="schedule-to" type="date" required min={from} value={to} onChange={e => setTo(e.target.value)}/></div><div><label htmlFor="schedule-region">{t('Filter region', '篩選地區')}</label><select id="schedule-region" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}><option value="">{t('All regions', '所有地區')}</option>{Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div><div><label htmlFor="schedule-venue">{t('Filter venue', '篩選場地')}</label><select id="schedule-venue" value={venueFilter} onChange={e => setVenueFilter(e.target.value)}><option value="">{t('All venues', '所有場地')}</option>{venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>{admin && <div><label htmlFor="schedule-coach">{t('Filter coach', '篩選教練')}</label><select id="schedule-coach" value={coachFilter} onChange={e => setCoachFilter(e.target.value)}><option value="">{t('All coaches', '所有教練')}</option>{coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}<button disabled={loading || busy}>{t('Apply filters', '套用篩選')}</button></form>
+    {form && <section className="panel"><h2>{form === 'series' ? t('New weekly series', '新增每週系列') : editing ? t('Edit class', '編輯課堂') : t('New class', '新增課堂')}</h2>{editing?.seriesId && <p className="muted">{t('This changes only this session, not the other classes in its weekly series.', '此操作只更改這一堂，不影響系列的其他課堂。')}</p>}<form onSubmit={save} className="field-grid"><div><label htmlFor="class-venue">{t('Class venue', '課堂場地')}</label><select id="class-venue" required value={venueId} onChange={e => setVenueId(e.target.value)}><option value="">{t('Choose a venue', '選擇場地')}</option>{selectableVenues.map(v => <option key={v.id} value={v.id}>{v.name}{!v.active ? ` (${t('archived', '已封存')})` : ''}</option>)}</select></div><div><label htmlFor="class-type">{t('Class type', '班別')}</label><select id="class-type" required value={classTypeId} onChange={e => { setClassTypeId(e.target.value); setCapacity(levelCapacity(types.find(x => x.id === e.target.value)?.level, editing?.capacity ?? 6)); }}><option value="">{t('Choose a class type', '選擇班別')}</option>{selectableTypes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></div><div><label htmlFor="class-coach">{t('Assigned coach', '授課教練')}</label><select id="class-coach" required value={coachId} onChange={e => setCoachId(e.target.value)}><option value="">{t('Choose a coach', '選擇教練')}</option>{selectableCoaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div><label htmlFor="class-capacity">{t('Capacity', '名額')}</label><input id="class-capacity" type="number" min={1} max={levelCapacity(types.find(x => x.id === classTypeId)?.level, 2147483647)} step={1} required value={capacity} onChange={e => setCapacity(Number(e.target.value))}/></div><div><label htmlFor="class-date">{form === 'series' ? t('Series start date', '系列開始日期') : t('Class date', '課堂日期')}</label><input id="class-date" type="date" required value={date} onChange={e => { setDate(e.target.value); if (form === 'single' && (!editing || endDate === date)) setEndDate(e.target.value); }}/></div>{form === 'single' && <div><label htmlFor="class-end-date">{t('Class end date', '課堂結束日期')}</label><input id="class-end-date" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div>}{form === 'series' && <><div><label htmlFor="series-end">{t('Series end date', '系列結束日期')}</label><input id="series-end" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div><div><label htmlFor="series-weekday">{t('Repeat every', '每週重複')}</label><select id="series-weekday" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{weekdays.map((day, i) => <option value={i + 1} key={day}>{day}</option>)}</select></div></>}<div><label htmlFor="class-start">{t('Start time (Hong Kong)', '開始時間（香港）')}</label><input id="class-start" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)}/></div><div><label htmlFor="class-end">{t('End time (Hong Kong)', '結束時間（香港）')}</label><input id="class-end" type="time" required value={endTime} onChange={e => setEndTime(e.target.value)}/></div><div className="form-actions full-row"><button disabled={busy}>{form === 'series' ? t('Create weekly series', '建立每週系列') : t('Save class', '儲存課堂')}</button><button type="button" className="outline" disabled={busy} onClick={() => { setForm(null); setEditing(null); setError(''); }}>{t('Cancel', '取消')}</button></div></form></section>}
+    {phoneCoach && <div className="week-tabs">
+      <button aria-pressed={!list && !!week} onClick={() => { setList(false); if (first && !week) shiftWeek(0); }}>{t('Week','週曆')}</button>
+      <button aria-pressed={list || !week} onClick={() => setList(true)}>{t('List','列表')}</button>
+      <button aria-expanded={filters} onClick={() => setFilters(!filters)}>{t('Filters','篩選')}</button>
+    </div>}
+    {(!phoneCoach || filters) && <form onSubmit={e => { e.preventDefault(); setFilters(false); void load(); }} className="panel schedule-filters section-gap"><div><label htmlFor="schedule-from">{t('From date', '開始日期')}</label><input id="schedule-from" type="date" required value={from} onChange={e => setFrom(e.target.value)}/></div><div><label htmlFor="schedule-to">{t('To date', '結束日期')}</label><input id="schedule-to" type="date" required min={from} value={to} onChange={e => setTo(e.target.value)}/></div><div><label htmlFor="schedule-region">{t('Filter region', '篩選地區')}</label><select id="schedule-region" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}><option value="">{t('All regions', '所有地區')}</option>{Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div><div><label htmlFor="schedule-venue">{t('Filter venue', '篩選場地')}</label><select id="schedule-venue" value={venueFilter} onChange={e => setVenueFilter(e.target.value)}><option value="">{t('All venues', '所有場地')}</option>{venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>{admin && <div><label htmlFor="schedule-coach">{t('Filter coach', '篩選教練')}</label><select id="schedule-coach" value={coachFilter} onChange={e => setCoachFilter(e.target.value)}><option value="">{t('All coaches', '所有教練')}</option>{coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}<button disabled={loading || busy}>{t('Apply filters', '套用篩選')}</button></form>}
+    {admin && <details className="panel section-gap">
+      <summary>{t('Manage pool closures', '管理泳池停開日期')}</summary>
+      <form className="schedule-filters" onSubmit={updatePool}>
+        <label>{t('Pool', '泳池')}<select required name="venueId" defaultValue="">
+          <option value="">{t('Choose pool', '選擇泳池')}</option>
+          {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select></label>
+        <label>{t('Closure date', '停開日期')}<input type="date" name="date" required defaultValue={from}/></label>
+        <label>{t('Pool status', '泳池狀態')}<select name="reason">
+          {(['maintenance','cleaning','repair','open'] as const).map(reason => <option key={reason} value={reason}>{closureReason(reason,t)}</option>)}
+        </select></label>
+        <button disabled={busy || loading}>{t('Save pool status', '儲存泳池狀態')}</button>
+      </form>
+    </details>}
     {loading ? <p role="status" className="section-gap">{t('Loading classes…', '載入課堂中…')}</p> : <>
+      {phoneCoach && week && !list ? <CoachWeek days={Array.from({length:7},(_,i)=>dayAt(i))} classes={classes} closures={closures} shiftWeek={shiftWeek} follow={follow} csrfToken={csrfToken} expired={expired} t={t}/> : <>
       <p role="status" className="result-count">{classes.length} {t('classes', '堂課')}{loadedRange && ` · ${t('Loaded dates', '已載入日期')}: ${loadedRange}`}</p>
+      {first && <section className="pool-week">
+        <div className="heading-actions">
+          <button className="outline" disabled={busy} onClick={() => shiftWeek(-7)}>‹ {t('Previous week', '上週')}</button>
+          <button className="outline" disabled={busy} onClick={() => shiftWeek(7)}>{t('Next week', '下週')} ›</button>
+        </div>
+        {week && !phoneCoach ? <div className="pool-days">{Array.from({length:7}, (_, i) => {
+          const day = dayAt(i);
+          const sessions = classes.filter(c => hkDate(new Date(c.startsAt)) === day && !c.cancelledAt);
+          const closed = closures.filter(c => c.date === day);
+          return <section key={day}>
+            <strong>{weekdays[(new Date(day).getUTCDay()+6)%7]} · {day.slice(5)}</strong>
+            {closed.map(c => <p key={c.venueId} className="pool-closed">{c.venueName} · {closureReason(c.reason,t)} · {t('Closed all day', '全日停課')}</p>)}
+            {!sessions.length && !closed.length && <p className="muted">{t('No classes', '沒有課堂')}</p>}
+            {sessions.map(c => {
+              const left = c.capacity - (c.reserved ?? 0);
+              const target: Route = {view: 'schedule', classId: c.id};
+              const content = <><strong>{hkTime(c.startsAt)}–{hkTime(c.endsAt)}</strong><br/>{c.classTypeName} · {c.level}<br/>{c.venueName}<br/>
+                {c.reserved !== undefined && <b>{c.reserved}/{c.capacity} · {left > 0 ? t(`${left} free`, `餘 ${left} 位`) : t('Full', '額滿')}</b>}</>;
+              return <div key={c.id} className={left <= 0 ? 'full' : left <= 2 ? 'limited' : ''}>
+                {admin || role === 'coach' ? <a href={routePath(target)} onClick={event => follow?.(event,target)}>{content}</a> : content}
+              </div>;
+            })}
+          </section>;
+        })}</div> : closures.map(c => <p key={c.venueId+c.date} className="pool-closed">{c.date} · {c.venueName} · {closureReason(c.reason,t)} · {t('Closed all day', '全日停課')}</p>)}
+      </section>}
       <div className="record-list">{classes.map(c => {
         const day = hkDate(new Date(c.startsAt));
         const endDay = hkDate(new Date(c.endsAt));
@@ -125,6 +202,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
         </Fragment>;
       })}</div>
       {!classes.length && <p className="panel empty">{t('No classes match these filters. Try another date range or location.', '沒有符合篩選的課堂，請嘗試其他日期或地點。')}</p>}
+    </>}
     </>}
     {admin && series.length > 0 && <section className="section-gap"><h2>{t('Weekly series in this date range', '此日期範圍的每週系列')}</h2><div className="record-list">{series.map(s => <details className="panel" key={s.id}><summary>{s.startDate}–{s.endDate} · {weekdays[s.weekday - 1]} · {s.startTime}–{s.endTime}</summary><p className="muted">{t('Individual sessions can be edited in the schedule above.', '可在上方時間表編輯個別課堂。')}</p><ul>{s.sessions.map(c => <li key={c.id}>{hkDate(new Date(c.startsAt))} {hkTime(c.startsAt)}–{hkDate(new Date(c.startsAt)) !== hkDate(new Date(c.endsAt)) ? `${hkDate(new Date(c.endsAt))} ` : ''}{hkTime(c.endsAt)} · {c.classTypeName} · {c.venueName} · {c.coachName}</li>)}</ul></details>)}</div></section>}
   </section>;

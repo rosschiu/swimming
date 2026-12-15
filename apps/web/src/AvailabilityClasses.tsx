@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { components } from './generated/api';
 import { APIError } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
-import { hkDate, hkTime } from './scheduling';
+import { hkDate, hkTime, levelCapacity } from './scheduling';
 
 type Slot = components['schemas']['AvailabilitySlot'];
 type ClassSession = components['schemas']['ClassSession'];
@@ -73,10 +73,10 @@ export default function AvailabilityClasses({ slot: initial, admin, close, csrfT
     {!loading && !error && classes.length === 0 && <p>{t('No scheduled lessons to show.', '暫無可顯示的已排定課堂。')}</p>}
     {admin && (slot.status === 'submitted' || uncertain) && <form onSubmit={save} className="field-grid section-gap">
       <fieldset disabled={busy || loading || !ready || uncertain} className="full-row"><legend>{t('Schedule a lesson', '安排課堂')}</legend>
-        <div><label htmlFor="window-class-type">{t('Lesson type', '課堂類型')}</label><select id="window-class-type" required value={kind} onChange={e => setKind(e.target.value)}><option value="">{t('Choose a class type', '選擇課堂類型')}</option>{types.filter(x => x.active).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+        <div><label htmlFor="window-class-type">{t('Lesson type', '課堂類型')}</label><select id="window-class-type" required value={kind} onChange={e => { setKind(e.target.value); setCapacity(Math.min(slot.capacity, levelCapacity(types.find(x => x.id === e.target.value)?.level, slot.capacity))); }}><option value="">{t('Choose a class type', '選擇課堂類型')}</option>{types.filter(x => x.active).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
         <div><label htmlFor="window-start">{t('Lesson start (Hong Kong)', '課堂開始（香港）')}</label><input id="window-start" type="datetime-local" required value={start} onChange={e => setStart(e.target.value)}/></div>
         <div><label htmlFor="window-end">{t('Lesson end (Hong Kong)', '課堂結束（香港）')}</label><input id="window-end" type="datetime-local" required value={end} onChange={e => setEnd(e.target.value)}/></div>
-        <div><label htmlFor="window-capacity">{t('Lesson capacity', '課堂名額')}</label><input id="window-capacity" type="number" min={1} max={2147483647} required value={capacity} onChange={e => setCapacity(Number(e.target.value))}/></div>
+        <div><label htmlFor="window-capacity">{t('Lesson capacity', '課堂名額')}</label><input id="window-capacity" type="number" min={1} max={levelCapacity(types.find(x => x.id === kind)?.level, 2147483647)} required value={capacity} onChange={e => setCapacity(Number(e.target.value))}/></div>
       </fieldset>
       <button disabled={busy || loading || (!ready && !uncertain)}>{uncertain ? t('Retry same submission', '重試同一提交') : t('Schedule lesson', '安排課堂')}</button>
     </form>}

@@ -21,7 +21,7 @@ export default function PackageCatalogue({ csrfToken, expired, t, offers, settin
   const api = useProtectedRequest(expired);
   const [editing, setEditing] = useState<Offer | null>(null);
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(''); const [credits, setCredits] = useState(1); const [price, setPrice] = useState('1.00');
+  const [name, setName] = useState(''); const [credits, setCredits] = useState(10); const [price, setPrice] = useState('1.00');
   const [active, setActive] = useState(true); const [override, setOverride] = useState(false); const [validity, setValidity] = useState('');
   const [policy, setPolicy] = useState(settings.policy); const [defaults, setDefaults] = useState(settings.policy);
   const [settingsVersion, setSettingsVersion] = useState(settings.version);
@@ -29,7 +29,7 @@ export default function PackageCatalogue({ csrfToken, expired, t, offers, settin
   const [review, setReview] = useState<'offer' | 'settings' | null>(null); const submitting = useRef(false);
   useEffect(() => { if (!review) { setDefaults(settings.policy); setSettingsVersion(settings.version); } }, [settings]);
   function edit(item: Offer | null) {
-    setEditing(item); setName(item?.name ?? ''); setCredits(item?.credits ?? 1); setPrice(((item?.priceMinor ?? 100) / 100).toFixed(2)); setActive(item?.active ?? true); setValidity(item?.validityDays ? String(item.validityDays) : ''); setOverride(!!item?.policyOverride); setPolicy(item?.policyOverride ?? settings.policy); setOpen(true); setError(''); setNotice('');
+    setEditing(item); setName(item?.name ?? ''); setCredits(item?.credits ?? 10); setPrice(((item?.priceMinor ?? 100) / 100).toFixed(2)); setActive(item?.active ?? true); setValidity(item?.validityDays ? String(item.validityDays) : ''); setOverride(!!item?.policyOverride); setPolicy(item?.policyOverride ?? settings.policy); setOpen(true); setError(''); setNotice('');
   }
   async function save(event: FormEvent, kind: 'offer' | 'settings') {
     event.preventDefault(); if (submitting.current || review) return;

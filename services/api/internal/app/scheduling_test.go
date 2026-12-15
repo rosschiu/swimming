@@ -344,3 +344,42 @@ func TestIntegrationCoachDisableSerializesEligibility(t *testing.T) {
 		t.Fatal("blocked schedule")
 	}
 }
+
+func TestIntegrationPoolClosures(t *testing.T) {
+	h := testHandler(testDB(t))
+	f := prepareScheduling(t, h)
+	closure := poolClosure{f.venue.Name, f.venue.ID, "2030-01-07", "repair"}
+	const path = "/api/v1/pool-closures"
+	expectStatus(t, request(t, h, "PUT", path, closure, f.admin), 200)
+	w := request(t, h, "GET", "/api/v1/classes?from=2030-01-07&to=2030-01-07", nil, f.admin)
+	expectStatus(t, w, 200)
+	list := decodeBody[struct{ Closures []poolClosure }](t, w)
+	if len(list.Closures) != 1 || list.Closures[0] != closure {
+		t.Fatal(list)
+	}
+	input := f.input(f.venue.ID, closure.Date, "00:15", "01:00")
+	expectStatus(t, request(t, h, "POST", "/api/v1/classes", input, f.admin), 409)
+	closure.Reason = "open"
+	expectStatus(t, request(t, h, "PUT", path, closure, f.admin), 200)
+	expectStatus(t, request(t, h, "POST", "/api/v1/classes", input, f.admin), 201)
+	closure.Reason = "cleaning"
+	expectStatus(t, request(t, h, "PUT", path, closure, f.admin), 409)
+}
+
+func TestIntegrationClassLevelCapacity(t *testing.T) {
+	h := testHandler(testDB(t))
+	f := prepareScheduling(t, h)
+	for level, limit := range map[string]int{"Elementary": 3, "Advanced": 8} {
+		w := request(t, h, "POST", "/api/v1/class-types", map[string]string{"name": level, "level": level}, f.admin)
+		expectStatus(t, w, 201)
+		input := f.input(f.venue.ID, "2030-01-07", "10:00", "11:00")
+		if level == "Advanced" {
+			input = f.input(f.venue.ID, "2030-01-08", "10:00", "11:00")
+		}
+		input.ClassTypeID = decodeBody[ClassType](t, w).ID
+		input.Capacity = limit + 1
+		expectStatus(t, request(t, h, "POST", "/api/v1/classes", input, f.admin), 422)
+		input.Capacity = limit
+		expectStatus(t, request(t, h, "POST", "/api/v1/classes", input, f.admin), 201)
+	}
+}

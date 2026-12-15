@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { APIError, type Student } from './api';
 import type { components } from './generated/api';
-import { bookingCreditCovers, classLabel, hkDate, hkTime, rangeEnd, type ClassSession } from './scheduling';
+import { bookingCreditCovers, classLabel, hkDate, hkTime, rangeEnd, closureReason, type PoolClosure, type ClassSession } from './scheduling';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 type CreditPackage = components['schemas']['CreditHistoryPackage'];
 type CreditHistory = components['schemas']['CreditHistory'];
 type BookingInput = components['schemas']['BookingInput'];
-type Choices = { classes: ClassSession[]; packages: CreditPackage[]; validity: CreditHistory['bookingValidity'] };
+type Choices = { closures?: PoolClosure[]; classes: ClassSession[]; packages: CreditPackage[]; validity: CreditHistory['bookingValidity'] };
 type Props = ProtectedProps & { student: Student; admin: boolean; onBooked: (startsAt: string) => void };
 
 const shiftDate = (date: string, days: number) => { const day = new Date(`${date}T12:00:00+08:00`); day.setUTCDate(day.getUTCDate() + days); return hkDate(day); };
@@ -37,9 +37,10 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
     if (!open) return;
     let current = true;
     const query = new URLSearchParams({ from: range.from, to: rangeEnd(range.from) });
-    void Promise.all([api<{ items: ClassSession[] }>(`/classes?${query}`), api<CreditHistory>(`${path}/credit-history`)])
+    void Promise.all([api<{ items: ClassSession[]; closures?: PoolClosure[] }>(`/classes?${query}`), api<CreditHistory>(`${path}/credit-history`)])
       .then(([classes, history]) => {
         if (current) setChoices({
+          closures: classes.closures,
           classes: classes.items.filter(lesson => !lesson.cancelledAt && Date.parse(lesson.startsAt) > Date.now() && (admin || lesson.level === student.level)),
           packages: history.items.filter(item => item.available > 0),
           validity: history.bookingValidity,
@@ -158,6 +159,7 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
         }}>
           <fieldset className="choice-group">
             <legend>{t('Class to book', '預約課堂')}</legend>
+            {options.closures?.map(c => <p className="pool-closed" key={c.venueId+c.date}>{c.date} · {c.venueName} · {closureReason(c.reason,t)} · {t('Pool closed all day', '泳池全日關閉')}</p>)}
             {!options.classes.length && <p role="status">{t('No eligible classes on these dates. Try the next week.', '這段日期內沒有符合預約條件的課堂。請查看下一週。')}</p>}
             {days.map(day => <div key={day} role="group" aria-label={day}>
               <p className="eyebrow choice-day">{day}</p>

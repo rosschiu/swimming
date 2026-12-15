@@ -1909,6 +1909,12 @@
                       "items": {
                         "$ref": "#/components/schemas/ClassSession"
                       }
+                    },
+                    "closures": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PoolClosure"
+                      }
                     }
                   },
                   "required": [
@@ -6660,6 +6666,58 @@
           }
         }
       }
+    },
+    "/api/v1/pool-closures": {
+      "put": {
+        "operationId": "setPoolClosure",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolClosure"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolClosure"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -7457,6 +7515,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Set when the school cancelled this occurrence."
+          },
+          "reserved": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -7910,6 +7972,42 @@
           },
           "attendance": {
             "$ref": "#/components/schemas/Attendance"
+          },
+          "credits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enrolled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attended": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "makeups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "classId": {
+                  "type": "string"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "venue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "classId",
+                "startsAt",
+                "venue"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -11132,6 +11230,36 @@
             "description": "Where readers of the note fetch the file. Present once attached."
           }
         }
+      },
+      "PoolClosure": {
+        "type": "object",
+        "properties": {
+          "venueId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "maintenance",
+              "cleaning",
+              "repair",
+              "open"
+            ]
+          },
+          "venueName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "venueId",
+          "date",
+          "reason"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

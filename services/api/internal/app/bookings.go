@@ -24,7 +24,16 @@ type StudentBookingDetail struct {
 	StudentName string `json:"studentName"`
 }
 
+type makeupLesson struct {
+	ClassID  string    `json:"classId"`
+	StartsAt time.Time `json:"startsAt"`
+	Venue    string    `json:"venue"`
+}
 type RosterEntry struct {
+	Credits     int                `json:"credits"`
+	Enrolled    int                `json:"enrolled"`
+	Attended    int                `json:"attended"`
+	Makeups     []makeupLesson     `json:"makeups"`
 	BookingID   string             `json:"bookingId"`
 	StudentID   string             `json:"studentId"`
 	StudentName string             `json:"studentName"`
@@ -213,11 +222,23 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 		return
 	}
 	rows, err := tx.Query(ctx, `SELECT b.id,b.student_id,st.name,st.level,b.status,`+attendanceColumns+`,marker.name,
-		CASE WHEN marker.id IS NOT NULL THEN `+attendanceAuditExists+` ELSE false END
+		CASE WHEN marker.id IS NOT NULL THEN `+attendanceAuditExists+` ELSE false END,
+        cp.credits,summary.enrolled,summary.attended,summary.makeups
 		FROM bookings b JOIN students st ON st.id=b.student_id
 		LEFT JOIN booking_attendance ba ON ba.booking_id=b.id
 		LEFT JOIN users marker ON $2 AND marker.id=ba.actor_id
-		WHERE b.class_id=$1 AND b.status='reserved' ORDER BY st.name,st.id,b.id`, id, s.User.Role == "admin")
+        JOIN credit_packages cp ON cp.id=b.credit_package_id
+        CROSS JOIN LATERAL (
+          SELECT count(*) AS enrolled,count(*) FILTER (WHERE a.status='present') AS attended,
+            coalesce(jsonb_agg(jsonb_build_object('classId',c.id,'startsAt',c.starts_at,'venue',v.name) ORDER BY c.starts_at)
+              FILTER (WHERE ($2 OR c.coach_id=$3) AND EXISTS (
+                SELECT FROM lesson_change_requests l WHERE l.booking_id=p.id AND l.status='approved' AND l.target_class_id=c.id
+              )), '[]') AS makeups
+          FROM bookings p JOIN class_sessions c ON c.id=p.class_id JOIN venues v ON v.id=c.venue_id
+          LEFT JOIN booking_attendance a ON a.booking_id=p.id
+          WHERE p.credit_package_id=b.credit_package_id AND p.status='reserved'
+        ) summary
+		WHERE b.class_id=$1 AND b.status='reserved' ORDER BY st.name,st.id,b.id`, id, s.User.Role == "admin", s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return
@@ -229,7 +250,7 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 		var recordedBy *string
 		var hasAudit bool
 		fields := append([]any{&entry.BookingID, &entry.StudentID, &entry.StudentName, &entry.Level, &entry.Status}, attendance.fields()...)
-		if err = rows.Scan(append(fields, &recordedBy, &hasAudit)...); err != nil {
+		if err = rows.Scan(append(fields, &recordedBy, &hasAudit, &entry.Credits, &entry.Enrolled, &entry.Attended, &entry.Makeups)...); err != nil {
 			internal(w, err)
 			return
 		}

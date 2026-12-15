@@ -1464,6 +1464,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pool-closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPoolClosure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1670,6 +1686,7 @@ export interface components {
              * @description Set when the school cancelled this occurrence.
              */
             cancelledAt?: string;
+            reserved?: number;
         };
         BookingInput: {
             classId: string;
@@ -1778,6 +1795,15 @@ export interface components {
             /** @enum {string} */
             status: "reserved";
             attendance?: components["schemas"]["Attendance"];
+            credits?: number;
+            enrolled?: number;
+            attended?: number;
+            makeups?: {
+                classId: string;
+                /** Format: date-time */
+                startsAt: string;
+                venue: string;
+            }[];
         };
         AttendanceEvidence: {
             recordedBy: string;
@@ -2569,6 +2595,14 @@ export interface components {
             sizeBytes: number;
             /** @description Where readers of the note fetch the file. Present once attached. */
             url?: string;
+        };
+        PoolClosure: {
+            venueId: string;
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            reason: "maintenance" | "cleaning" | "repair" | "open";
+            venueName?: string;
         };
     };
     responses: never;
@@ -3842,6 +3876,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["ClassSession"][];
+                        closures?: components["schemas"]["PoolClosure"][];
                     };
                 };
             };
@@ -6806,6 +6841,41 @@ export interface operations {
                     "video/mp4": string;
                     "video/quicktime": string;
                     "video/webm": string;
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setPoolClosure: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoolClosure"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolClosure"];
                 };
             };
             /** @description Request failed */

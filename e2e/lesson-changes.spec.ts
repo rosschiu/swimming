@@ -171,6 +171,9 @@ test('fixed booking stays reserved on a full replacement and follows coach appro
     await assertBookings(admin, target.id);
     expect(await roster(original.class.id)).toEqual([]);
     expect(await roster(target.id)).toContain(original.id);
+    const moved = await (await admin.request.get('/api/v1/classes/' + target.id + '/roster')).json();
+    expect(moved.items.find((item: {bookingId: string}) => item.bookingId === original.id).makeups)
+      .toContainEqual(expect.objectContaining({ classId: target.id }));
     expect(await roster(sibling.class.id)).toEqual([sibling.id]);
 
     await page.goto(coachDetail);
