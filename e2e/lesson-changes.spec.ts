@@ -160,7 +160,8 @@ test('fixed booking stays reserved on a full replacement and follows coach appro
     await queueLink.click();
     const history = admin.getByRole('listitem').filter({ hasText: kind.name });
     await expect(history.getByText('Pending', { exact: true })).toBeVisible();
-    await expect(history.getByRole('button')).toHaveCount(0);
+    await expect(history.getByRole('button', { name: 'Approve change' })).toBeEnabled();
+    await expect(history.getByRole('button', { name: 'Reject change' })).toBeEnabled();
 
     await write(admin, 'classes/' + target.id, { ...shifted, version: restored.version, capacity: 2 }, 'PATCH', 200);
     await request.getByRole('button', { name: 'Approve change' }).click();
@@ -189,8 +190,10 @@ test('fixed booking stays reserved on a full replacement and follows coach appro
       endsAt: sourceClass.endsAt, version: sourceClass.version }, 'PATCH', 200);
     const currentCoach = await read(page, 'auth/me');
     const oldInbox = await read(page, 'notifications?limit=100');
-    expect(oldInbox.items.some((entry: { sourceId: string }) => entry.sourceId === change.id)).toBe(false);
-    expect(oldInbox.unreadCount).toBe(initialInbox.unreadCount - 1);
+    // The coach still teaches the destination, so only the transfer notice remains.
+    expect(oldInbox.items.filter((entry: { sourceId: string }) => entry.sourceId === change.id))
+      .toEqual([expect.objectContaining({ kind: 'lesson_change.transferred', readAt: null })]);
+    expect(oldInbox.unreadCount).toBe(initialInbox.unreadCount);
     const denied = await page.request.put('/api/v1/notifications/' + matching[0].id + '/read', {
       headers: { Origin: 'http://localhost:18573', 'X-CSRF-Token': currentCoach.csrfToken },
     });
@@ -283,7 +286,9 @@ test('fixed booking stays reserved on a full replacement and follows coach appro
       }
       await switchRole('other-parent');
       const inbox = await read(page, 'notifications?limit=100');
-      expect(inbox.items.some((item: { sourceId: string }) => [change.id, second.id].includes(item.sourceId))).toBe(false);
+      // The second guardian was linked after approval and before rejection.
+      expect(inbox.items.filter((item: { sourceId: string }) => [change.id, second.id].includes(item.sourceId)))
+        .toEqual([expect.objectContaining({ sourceId: second.id, kind: 'lesson_change.rejected' })]);
       const shared = await read(page, 'lesson-changes');
       expect(shared.items.some((item: { id: string }) => item.id === change.id)).toBe(true);
       expect((await page.request.get('/api/v1' + detailPath)).status()).toBe(200);
