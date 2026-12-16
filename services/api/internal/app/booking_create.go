@@ -47,8 +47,8 @@ func bookingPackageCoversLesson(rule string, class ClassSession, expiry *time.Ti
 }
 
 func (a *API) createBooking(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "admin" {
-		fail(w, 403, "forbidden", "Guardian or administrator access is required")
+	if s.User.Role != "parent" && s.User.Role != "admin" && s.User.Role != "student" {
+		fail(w, 403, "forbidden", "Student, guardian or administrator access is required")
 		return
 	}
 	var in bookingInput

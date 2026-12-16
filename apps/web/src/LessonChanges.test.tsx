@@ -89,7 +89,7 @@ it('keeps a coach request actionable after failed approval and sends an explicit
   })]);
 });
 
-it('shows read-only administrator history with attribution and can retry a list error', async () => {
+it('shows administrator decisions with attribution and can retry a list error', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(response({}, 500))
     .mockResolvedValueOnce(response({ items: [pending, { ...rejected, id: 'past' }], cutoffHours: 24 }));
   vi.stubGlobal('fetch', fetch);
@@ -99,7 +99,7 @@ it('shows read-only administrator history with attribution and can retry a list 
   expect(await screen.findByText('Rejected')).toBeInTheDocument();
   expect(screen.getAllByText(/guardian-id/)).toHaveLength(2);
   expect(screen.getByText(/coach-id/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Approve change' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve change' })).toBeInTheDocument();
   expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/v1/lesson-changes', '/api/v1/lesson-changes']);
 });
 

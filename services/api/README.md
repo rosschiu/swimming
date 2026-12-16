@@ -22,7 +22,7 @@ Synthetic accounts all use `Swim-test-2026!`:
 | admin@swim.test | All students and student create/edit |
 | parent@swim.test | Amy |
 | coach@swim.test | Amy |
-| student@swim.test | Amy, read-only |
+| student@swim.test | Amy, self-booking with prepaid credits |
 | other-parent@swim.test | Ben |
 
 The frontend should proxy `/api` to the API so browser requests remain same-origin. Mutations require an exact `Origin` matching `APP_ORIGIN`. Authenticated mutations also require `X-CSRF-Token`, obtained from login or `/auth/me`. Login sets an HttpOnly SameSite cookie; only a SHA-256 hash of its random secret is stored. Sessions expire after 12 hours. Login is throttled per peer IP and email; forwarded headers are not trusted. No cross-origin sharing is enabled.

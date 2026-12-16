@@ -1,3 +1,4 @@
+import AttendanceMatrix from './AttendanceMatrix';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { APIError } from './api';
 import type { components, operations } from './generated/api';
@@ -89,7 +90,11 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
   function updateEntry(bookingId: string, attendance: Attendance) {
     setResult(previous => previous && typeof previous === 'object' ? {
       ...previous,
-      items: previous.items.map(item => item.bookingId === bookingId ? { ...item, attendance } : item),
+      items: previous.items.map(item => item.bookingId === bookingId ? {
+        ...item, attendance,
+        attended: item.attended === undefined ? undefined : item.attended + Number(attendance.status === 'present') - Number(item.attendance?.status === 'present'),
+        lessons: item.lessons?.map(l => l?.classId === classId ? { ...l, status: attendance.status } : l),
+      } : item),
     } : previous);
   }
 
@@ -171,6 +176,7 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
       : result === 'error' ? <p role="alert">{t('Could not load the roster. Reload to retry.', '未能載入名單，請重新載入。')}</p>
       : result.items.length === 0 ? <p role="status">{t('No reserved places for this class.', '此課堂尚無預約。')}</p>
       : <>
+        <AttendanceMatrix items={result.items} classId={classId} t={t} follow={follow}/>
         {!isOpen && opensAt && <p className="muted">{t('Attendance opens', '出席記錄開放時間')} <time dateTime={opensAt}>{hkDate(new Date(opensAt))} {hkTime(opensAt)}</time> {t('Hong Kong time', '香港時間')}</p>}
         <ul className="link-list roster-list">{result.items.map(entry => {
           const evidence = entry.attendance?.evidence;
@@ -180,6 +186,7 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
           <div>{entry.credits === undefined ? <strong>{entry.studentName}</strong> : <details className="lesson-counts">
               <summary><strong>{entry.studentName}</strong> · {t('Lesson record', '堂數紀錄')}</summary>
               <p>{t('Package', '套票')} {entry.credits} · {t('Enrolled', '已報名')} {entry.enrolled} · {t('Attended', '已出席')} {entry.attended}</p>
+              {entry.remaining !== undefined && <p>{t('Remaining','餘下堂數')} {entry.remaining} · {t('Makeups left','可調堂數')} {entry.makeupLeft}</p>}
               {entry.makeups?.map(m => {
                 const target: Route = { view: 'schedule', classId: m.classId };
                 return <a key={m.classId} href={routePath(target)} onClick={event => follow?.(event, target)}>

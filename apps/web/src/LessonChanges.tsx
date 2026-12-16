@@ -12,8 +12,10 @@ type ChangeRequest = components['schemas']['LessonChangeRequest'];
 type Decision = components['schemas']['LessonChangeDecision'];
 
 function errorMessage(error: unknown, t: Translate, fallback: string, deciding = false) {
+  if (error instanceof APIError && error.code === 'admin_approval') return t('An administrator must decide this request.', '此申請須由管理員審批。');
   if (error instanceof APIError && error.status === 409) {
     switch (error.code) {
+      case 'makeup_limit': return t('No makeup lessons remain for this package.', '此套票已無可調堂數。');
       case 'class_full': return t('The replacement lesson is full. Try again if a place opens.', '替換課堂已滿。若有空位，請再試。');
       case 'student_overlap': return t('Another booking overlaps the replacement lesson.', '另一項預約與替換課堂的時間重疊。');
       case 'credit_unavailable': return t('The reserved credit cannot cover the replacement lesson.', '預留的點數無法用於替換課堂。');
@@ -143,7 +145,7 @@ export default function LessonChanges(props: ProtectedProps & {
       : <ul className="link-list">{result.items.map(item => <li key={item.id}>
         <div>
           <ChangeSummary item={item} role={role} t={t}/>
-          {role === 'coach' && item.status === 'pending' && <CoachDecision {...props} changeId={item.id} onDecision={updateDecision}/>}
+          {role !== 'parent' && item.status === 'pending' && <CoachDecision {...props} changeId={item.id} onDecision={updateDecision}/>}
           {role === 'parent' && item.status === 'pending' && <WithdrawRequest {...props} item={item} onWithdrawn={updateDecision}/>}
         </div>
       </li>)}</ul>)}
@@ -284,6 +286,7 @@ function ChangeOptions({ studentId, bookingId, csrfToken, expired, t }: Protecte
     </form>
     {busy === 'search' && <p role="status">{t('Loading available lessons…', '正在載入可選課堂…')}</p>}
     {options && <p className="muted">{t(`Request changes at least ${options.cutoffHours} hours before the original lesson.`, `請在原定課堂開始前至少 ${options.cutoffHours} 小時申請調課。`)}</p>}
+    {options?.makeupLeft !== undefined && <p className="tag">{t('Makeups left','可調堂數')} · {options.makeupLeft}</p>}
     {options && (options.items.length === 0
       ? <p role="status">{t('No replacement lessons are available for these dates or this booking.', '這段日期或此預約沒有可替換的課堂。')}</p>
       : <form onSubmit={event => { event.preventDefault(); void submit(); }}>

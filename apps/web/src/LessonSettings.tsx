@@ -4,11 +4,12 @@ import { APIError } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 type Settings = components['schemas']['LessonSettings'];
-type Field = Exclude<keyof Settings, 'version' | 'cancellationEmail' | 'reminderEmail'>;
+type Field = Exclude<keyof Settings, 'adminApprovalOnly' | 'version' | 'cancellationEmail' | 'reminderEmail'>;
 type Draft = Record<Field, string>;
 
 function draftFrom(settings: Settings): Draft {
   return {
+    makeupLimit: String(settings.makeupLimit ?? 2),
     parentChangeCutoffHours: String(settings.parentChangeCutoffHours),
     attendanceOpenMinutes: String(settings.attendanceOpenMinutes),
     correctionWindowDays: String(settings.correctionWindowDays),
@@ -21,6 +22,7 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
   const id = useId();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [adminApprovalOnly,setAdminApprovalOnly]=useState(false);
   const [email, setEmail] = useState(true);
   const [reminderEmail, setReminderEmail] = useState(true);
   const [busy, setBusy] = useState(true);
@@ -32,6 +34,10 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
 
   const fields: { key: Field; max: number; label: string; help: string }[] = [
     {
+      key: 'makeupLimit', max: 100,
+      label: t('Makeup lessons per package','每套票補堂次數'),
+      help: t('Approved transfers count towards this limit. Zero prevents new transfers.', '已批准調課計入上限。零表示不可調課。'),
+    },{
       key: 'parentChangeCutoffHours', max: 8760,
       label: t('Parent change cutoff (hours)', '家長更改申請期限（小時）'),
       help: t('How many hours before a lesson starts parents must request a change.', '家長須在課堂開始前最少多少小時提出更改申請。'),
@@ -75,6 +81,7 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
           if (draft[key] !== String(settings[key])) latest[key] = draft[key];
         }
       }
+      if (!keepDraft || !settings || adminApprovalOnly===settings.adminApprovalOnly) setAdminApprovalOnly(value.adminApprovalOnly ?? false);
       if (!keepDraft || !settings || email === settings.cancellationEmail) setEmail(value.cancellationEmail);
       if (!keepDraft || !settings || reminderEmail === settings.reminderEmail) setReminderEmail(value.reminderEmail);
       setSettings(value);
@@ -93,6 +100,7 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
     event.preventDefault();
     if (!settings || !draft || stale || busy || submitting.current || error === 'load') return;
     const values = {
+      makeupLimit: Number(draft.makeupLimit),
       parentChangeCutoffHours: Number(draft.parentChangeCutoffHours),
       attendanceOpenMinutes: Number(draft.attendanceOpenMinutes),
       correctionWindowDays: Number(draft.correctionWindowDays),
@@ -107,7 +115,7 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
       const value = await api<Settings>('/settings/lessons', {
         method: 'PATCH',
         headers: { 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ ...values, cancellationEmail: email, reminderEmail, version: settings.version }),
+        body: JSON.stringify({ ...values, adminApprovalOnly, cancellationEmail: email, reminderEmail, version: settings.version }),
       });
       setSettings(value);
       setDraft(draftFrom(value));
@@ -143,6 +151,8 @@ export default function LessonSettings({ csrfToken, expired, t }: ProtectedProps
           {draft[key] !== String(settings[key]) && <> {t(`Saved value: ${settings[key]}.`, `已儲存數值：${settings[key]}。`)}</>}
         </p>
       </div>)}
+      <label className="checkbox-label"><input type="checkbox" checked={adminApprovalOnly} disabled={busy} onChange={event=>{setAdminApprovalOnly(event.target.checked); setSaved(false);}}/>
+        {t('Only administrators can decide makeup requests','只限管理員審批調課申請')}</label>
       <label className="checkbox-label"><input type="checkbox" checked={email} disabled={busy} onChange={event => { setEmail(event.target.checked); setSaved(false); }}/>
         {t('Email families when a guardian cancels a lesson', '家長取消課堂時以電郵通知家庭')}</label>
       <label className="checkbox-label"><input type="checkbox" checked={reminderEmail} disabled={busy} onChange={event => { setReminderEmail(event.target.checked); setSaved(false); }}/>

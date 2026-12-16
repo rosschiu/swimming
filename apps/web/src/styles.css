@@ -112,17 +112,17 @@ a.action-link,.sidebar nav a{display:block;min-height:44px;padding:11px 18px;bor
 .week-nav { padding:6px 0; font-size:18px }
 .week-options select,.week-options button { width:48%; margin:0; border:1px solid #c4d8d4; background:white; font-size:14px; min-height:44px }
 .week-key { font-size:13px; margin:16px 0 10px; color:#355e5a }
-.coach-week table { border-collapse:separate; border-spacing:0; width:100%; table-layout:fixed; background:white; border-radius:12px; font-size:12px; font-variant-numeric:tabular-nums }
-.coach-week th,.coach-week td { text-align:center; padding:0; border-bottom:1px solid #edf2f1; height:55px; color:#476862 }
-.coach-week th:first-child { width:44px }
-.coach-week thead th { position:sticky; top:0; background:#e5eeed; z-index:1 }
-.coach-week th.today { background:#145f5b; color:white; border-radius:8px }
-.coach-week table strong { display:block; margin-top:3px; font-size:14px }
-.coach-week td { color:#a8bab6 }
+.coach-week > table { border-collapse:separate; border-spacing:0; width:100%; table-layout:fixed; background:white; border-radius:12px; font-size:12px; font-variant-numeric:tabular-nums }
+.coach-week > table th,.coach-week > table td { text-align:center; padding:0; border-bottom:1px solid #edf2f1; height:55px; color:#476862 }
+.coach-week > table th:first-child { width:44px }
+.coach-week > table thead th { position:sticky; top:0; background:#e5eeed; z-index:1 }
+.coach-week > table th.today { background:#145f5b; color:white; border-radius:8px }
+.coach-week > table strong { display:block; margin-top:3px; font-size:14px }
+.coach-week > table td { color:#a8bab6 }
 .coach-week .shut { background:#fbe3e2; color:#983734 }
-.coach-week td button { display:block; width:100%; padding:3px 0; border:1px solid white; border-radius:9px; background:#cdf1e0; color:#0e5945; min-height:52px; font-size:11px; overflow-wrap:anywhere }
-.coach-week td .sold { background:#e4e8eb; color:#4c5c65 }
-.coach-week td .low { background:#ffebbb; color:#804907 }
+.coach-week > table td button { display:block; width:100%; padding:3px 0; border:1px solid white; border-radius:9px; background:#cdf1e0; color:#0e5945; min-height:52px; font-size:11px; overflow-wrap:anywhere }
+.coach-week > table td .sold { background:#e4e8eb; color:#4c5c65 }
+.coach-week > table td .low { background:#ffebbb; color:#804907 }
 .seat-key { margin:14px 0; font-size:12px; flex-wrap:wrap }
 .seat-key span:before { content:""; display:inline-block; border-radius:50%; width:9px; height:9px; margin-right:5px; background:#55bb94 }
 .seat-key span:nth-child(2):before { background:#edb650 }
@@ -133,8 +133,33 @@ a.action-link,.sidebar nav a{display:block;min-height:44px;padding:11px 18px;bor
 .coach-week dialog .week-nav { position:sticky; top:0; background:white; z-index:1 }
 .coach-week dialog .panel { padding:10px }
 body:has(.coach-week dialog[open]) { overflow:hidden }
-@media(max-width:400px){.coach-week table { margin-inline:-12px; width:calc(100% + 24px) }}
+@media(max-width:400px){.coach-week > table { margin-inline:-12px; width:calc(100% + 24px) }}
 .phone-coach .page-heading p { display:none }
 .phone-coach .page-heading { margin-bottom:0 }
 .coach-week .lesson-counts summary strong { display:inline }
 .coach-week dialog .week-nav + p { margin:2px 0 14px }
+
+.attendance-matrix { margin:12px 0; min-width:0; font-size:14px }
+.attendance-matrix summary { padding:13px; cursor:pointer; font-weight:700; border-radius:10px; color:#145f5b; background:#e1f4ed }
+.matrix-scroll { overflow-x:auto; margin:12px 0 }
+.matrix-scroll table { width:100%; border-spacing:0; text-align:center; font-size:12px }
+.matrix-scroll th,.matrix-scroll td { padding:1px; border-bottom:1px solid #e3edea }
+.matrix-scroll th { background:#f4f8f7; padding:7px 3px }
+.matrix-scroll th:first-child { position:sticky; left:0; text-align:left; min-width:84px; max-width:130px; overflow-wrap:anywhere; z-index:1 }
+.matrix-scroll small { display:block; color:#486961; font-weight:400; font-size:11px }
+.matrix-scroll button { width:100%; min-width:44px; height:44px; padding:0; font-size:18px; background:#edf1f3; color:#354953 }
+.matrix-scroll .present { background:#cff2e1; color:#10543e }
+.matrix-scroll .absent { background:#ffe1df; color:#92281f }
+.matrix-scroll .ill { background:#ffedbb; color:#804907 }
+.matrix-scroll .booked { background:#e1edff; color:#254f8c }
+.matrix-scroll button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #165e57 }
+.matrix-key { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px }
+.matrix-detail { padding:10px; background:#f4f8f7; line-height:1.7 }
+.attendance-matrix summary + p { margin:10px 0; line-height:1.4 }
+.reserve-seat { width:100%; margin-top:8px; padding:6px; min-height:44px; font-size:14px }
+.booking-review { width:min(94vw,520px); border:0; border-radius:16px; padding:0; color:inherit }
+.booking-review::backdrop { background:#0d2a2a66 }
+.booking-review .section-gap { margin:0 }
+.package-balance {display:grid; gap:.4rem; padding:.85rem 1rem; margin:.7rem 0; border-radius:14px; background:#e8f6f4; color:#13535a}
+.package-balance progress {width:100%; height:.65rem; accent-color:#087f80}
+.package-balance span {font-size:.9rem}

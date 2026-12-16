@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	OfflinePaymentsOnly                                 bool
 	DatabaseURL, Addr, Origin                           string
 	SMTPAddr, SMTPFrom, SMTPTLS, SMTPUser, SMTPPassword string
 	TeachingEmailAllowlist                              []string
@@ -22,7 +23,7 @@ type Config struct {
 }
 
 func LoadConfig() (Config, error) {
-	c := Config{DatabaseURL: os.Getenv("DATABASE_URL"), Addr: os.Getenv("ADDR"), Origin: os.Getenv("APP_ORIGIN"), CookieSecure: true, SessionTTL: 12 * time.Hour}
+	c := Config{OfflinePaymentsOnly: os.Getenv("ALLOW_MOCK_PAYMENTS") != "true", DatabaseURL: os.Getenv("DATABASE_URL"), Addr: os.Getenv("ADDR"), Origin: os.Getenv("APP_ORIGIN"), CookieSecure: true, SessionTTL: 12 * time.Hour}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}

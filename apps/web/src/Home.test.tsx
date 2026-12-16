@@ -46,12 +46,13 @@ it('lands a guardian on each swimmer’s next lesson, credits and pending change
   expect(screen.getByRole('link', { name: /2 unread updates/ })).toHaveAttribute('href', '/notifications');
 });
 
-it('shows a student their lessons without credit or purchase prompts', async () => {
-  mockAPI('student', () => response({ role: 'student', today: '2030-01-07', students: [{ ...amy, credits: undefined, pendingChanges: 0 }], classes: [], pendingLessonChanges: 0, unreadNotifications: 0 }));
+it('shows students their balance and reservation link without purchase access', async () => {
+  mockAPI('student', () => response({ role: 'student', today: '2030-01-07', students: [{ ...amy, pendingChanges: 0 }], classes: [], pendingLessonChanges: 0, unreadNotifications: 0 }));
   render(<App />);
   const card = await screen.findByRole('region', { name: 'Amy' });
   expect(within(card).getByRole('link', { name: 'My lessons and progress' })).toHaveAttribute('href', '/students/amy');
-  expect(card).not.toHaveTextContent('left to book');
+  expect(card).toHaveTextContent('0 lessons left to book');
+  expect(within(card).getByRole('link', {name: 'Reserve a class'})).toHaveAttribute('href','/schedule');
   expect(within(card).queryByRole('link', { name: 'Buy lessons' })).not.toBeInTheDocument();
 });
 

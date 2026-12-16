@@ -82,7 +82,7 @@ func TestIntegrationLessonChangeApproval(t *testing.T) {
 		t.Fatalf("cutoff equality options %+v", available)
 	}
 	expectStatus(t, request(t, h, "GET", options, nil, other), 404)
-	expectStatus(t, request(t, h, "GET", options, nil, student), 403)
+	expectStatus(t, request(t, h, "GET", options, nil, student), 200)
 
 	changeBody := func(lesson ClassSession, key string) map[string]any {
 		return map[string]any{"targetClassId": lesson.ID, "targetClassVersion": lesson.Version, "idempotencyKey": key}
@@ -136,7 +136,7 @@ func TestIntegrationLessonChangeApproval(t *testing.T) {
 
 	decisionPath := "/api/v1/lesson-changes/" + change.ID + "/decision"
 	approve := map[string]string{"decision": "approved"}
-	expectStatus(t, request(t, h, "PUT", decisionPath, approve, f.admin), 403)
+	expectStatus(t, request(t, h, "PUT", decisionPath, approve, parent), 403)
 
 	exec("INSERT INTO users(id,email,name,role,password_hash) SELECT 'second-coach','second-coach@swim.test','Second coach','coach',password_hash FROM users WHERE id='coach'")
 	secondCoach := login(t, base, "second-coach@swim.test")
@@ -177,7 +177,7 @@ func TestIntegrationLessonChangeApproval(t *testing.T) {
 	check(original.ID, 0)
 	exec("UPDATE credit_packages SET expires_on=NULL WHERE id='change-pack'")
 	exec("ALTER TABLE audit_events ADD CONSTRAINT fail_change_audit CHECK (action<>'lesson_change.approved')")
-	expectStatus(t, request(t, h, "PUT", decisionPath, approve, coach), 500)
+	expectStatus(t, request(t, h, "PUT", decisionPath, approve, f.admin), 500)
 	check(original.ID, 0)
 	listed(parent, "pending")
 	exec("ALTER TABLE audit_events DROP CONSTRAINT fail_change_audit")
@@ -190,11 +190,16 @@ func TestIntegrationLessonChangeApproval(t *testing.T) {
 	}
 	noticeCount(change.ID, 0)
 	exec("ALTER TABLE notifications ADD CONSTRAINT fail_change_notice CHECK (kind<>'lesson_change.approved') NOT VALID")
-	expectStatus(t, request(t, h, "PUT", decisionPath, approve, coach), 500)
+	expectStatus(t, request(t, h, "PUT", decisionPath, approve, f.admin), 500)
 	check(original.ID, 0)
 	listed(parent, "pending")
 	noticeCount(change.ID, 0)
 	exec("ALTER TABLE notifications DROP CONSTRAINT fail_change_notice")
+	exec("UPDATE lesson_settings SET admin_approval_only=true")
+	expectBookingError(t, request(t, h, "PUT", decisionPath, approve, coach), 403, "admin_approval")
+	exec("UPDATE lesson_settings SET makeup_limit=0, admin_approval_only=false")
+	expectBookingError(t, request(t, h, "PUT", decisionPath, approve, f.admin), 409, "makeup_limit")
+	exec("UPDATE lesson_settings SET makeup_limit=2")
 	now = original.StartsAt.Add(-time.Hour)
 	var wg sync.WaitGroup
 	results := make(chan *httptest.ResponseRecorder, 2)

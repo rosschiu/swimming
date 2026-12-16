@@ -106,7 +106,7 @@ func TestIntegrationBookingCreateChecksAndReplay(t *testing.T) {
 	amyURL := "/api/v1/students/amy/bookings"
 	benURL := "/api/v1/students/ben/bookings"
 	input := bookingBody(first, "amy-pack", "book-first")
-	expectBookingError(t, request(t, h, "POST", amyURL, input, student), 403, "forbidden")
+	expectBookingError(t, request(t, h, "POST", benURL, input, student), 404, "not_found")
 	expectBookingError(t, request(t, h, "POST", amyURL, input, otherParent), 404, "not_found")
 	expectBookingError(t, request(t, h, "POST", amyURL, bookingBody(first, "ben-pack", "wrong-package"), parent), 404, "not_found")
 	expectBookingError(t, request(t, h, "POST", amyURL, bookingBody(first, "expired-pack", "late"), parent), 409, "credit_unavailable")
@@ -502,5 +502,27 @@ func TestIntegrationSchoolBookingValidity(t *testing.T) {
 	expectStatus(t, request(t, h, "PATCH", settingsPath, BookingValiditySettings{bookingValidityLessonEnd, current.Version}, f.admin), 500)
 	if readSettings(settingsPath, f.admin) != current {
 		t.Fatal("setting changed despite failed audit")
+	}
+}
+
+func TestIntegrationSelfBooking(t *testing.T) {
+	db := testDB(t)
+	h := testHandler(db)
+	f := prepareScheduling(t, h)
+	c := createBookingClass(t, f, "2030-01-07", "10:00", "11:00", 3)
+	seedBookingCredit(t, db, "self-pack", "amy", "parent", 1, nil)
+	self := login(t, h, "student@swim.test")
+	input := bookingBody(c, "self-pack", "self-reservation")
+	const path = "/api/v1/students/amy/bookings"
+	input.OverrideReason = "override"
+	expectBookingError(t, request(t, h, "POST", path, input, self), 403, "forbidden")
+	input.OverrideReason = ""
+	expectStatus(t, request(t, h, "POST", path, input, self), 201)
+	expectStatus(t, request(t, h, "POST", path, input, self), 200)
+	w := request(t, h, "GET", "/api/v1/home", nil, self)
+	expectStatus(t, w, 200)
+	credits := decodeBody[Home](t, w).Students[0].Credits
+	if credits.Available != 0 || credits.Reserved != 1 || len(credits.Packages) != 0 {
+		t.Fatal(credits)
 	}
 }

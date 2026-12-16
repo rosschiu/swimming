@@ -106,6 +106,8 @@ func dateRange(from, to string) (time.Time, time.Time, error) {
 }
 func (a *API) schedulingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/pool-closures", a.auth(a.setPoolClosure))
+	mux.HandleFunc("GET /api/v1/announcements", a.auth(a.announcements))
+	mux.HandleFunc("POST /api/v1/announcements", a.auth(a.announcements))
 	mux.HandleFunc("GET /api/v1/settings/scheduling", a.auth(a.getSchedulingSettings))
 	mux.HandleFunc("PATCH /api/v1/settings/scheduling", a.auth(a.updateSchedulingSettings))
 	mux.HandleFunc("GET /api/v1/venues", a.auth(a.listVenues))

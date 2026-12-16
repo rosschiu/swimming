@@ -50,7 +50,8 @@ const notificationScope = `n.recipient_id=$1 AND u.active AND u.role=$2 AND (
 	(u.role IN ('parent','student') AND n.kind<>'lesson_change.requested' AND EXISTS (
 		SELECT 1 FROM student_access sa WHERE sa.student_id=n.student_id AND sa.user_id=u.id
 		AND sa.kind=CASE u.role WHEN 'parent' THEN 'guardian' WHEN 'student' THEN 'self' END))
-	OR (u.role='coach' AND n.kind='lesson_change.requested' AND EXISTS (` + coachNotificationSource + `))
+	OR (u.role='coach' AND n.kind='lesson_change.transferred' AND EXISTS(SELECT FROM lesson_change_requests r JOIN class_sessions c ON c.id IN(r.original_class_id,r.target_class_id) WHERE r.id=n.source_id AND c.coach_id=u.id))
+ OR (u.role='coach' AND n.kind='lesson_change.requested' AND EXISTS (` + coachNotificationSource + `))
 	OR (u.role='coach' AND n.kind='class.coach_changed' AND EXISTS (SELECT 1 FROM bookings sb JOIN class_substitutions cs ON cs.class_id=sb.class_id
 		WHERE sb.id=n.source_id AND u.id IN (cs.from_coach_id,cs.to_coach_id)))
 	OR (u.role='coach' AND n.kind IN ('booking.cancelled','class.cancelled') AND EXISTS (SELECT 1 FROM bookings cb JOIN class_sessions cc ON cc.id=cb.class_id WHERE cb.id=n.source_id AND cc.coach_id=u.id)))`
@@ -168,14 +169,14 @@ func createBookingNotifications(ctx context.Context, tx pgx.Tx, student, booking
 }
 
 func createLessonChangeDecisionNotice(ctx context.Context, tx pgx.Tx, change LessonChange, decision string, at time.Time) error {
-	id, err := RandomToken()
-	if err != nil {
-		return err
+	_, err := tx.Exec(ctx, `INSERT INTO notifications(id,recipient_id,student_id,kind,source_id,source_version,created_at)
+ SELECT encode(sha256(uuid_send(gen_random_uuid())),'hex'),u.id,$1,$2,$3,1,$4 FROM users u JOIN student_access sa ON sa.user_id=u.id
+ WHERE u.active AND u.role='parent' AND sa.student_id=$1 AND sa.kind='guardian'`, change.StudentID, "lesson_change."+decision, change.ID, at)
+	if err == nil && decision == "approved" {
+		_, err = tx.Exec(ctx, `INSERT INTO notifications(id,recipient_id,student_id,kind,source_id,source_version,created_at)
+ SELECT encode(sha256(uuid_send(gen_random_uuid())),'hex'),u.id,$1,'lesson_change.transferred',$2,1,$3 FROM users u
+ WHERE u.active AND u.role='coach' AND u.id IN(SELECT coach_id FROM class_sessions WHERE id IN($4,$5))`, change.StudentID, change.ID, at, change.OriginalClass.ID, change.TargetClass.ID)
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO notifications(id,recipient_id,student_id,kind,source_id,source_version,created_at)
-		SELECT $1,u.id,$2,$3,$4,1,$5 FROM users u JOIN student_access sa ON sa.user_id=u.id
-		WHERE u.id=$6 AND u.active AND u.role='parent' AND sa.student_id=$2 AND sa.kind='guardian'`,
-		id, change.StudentID, "lesson_change."+decision, change.ID, at, change.RequestedBy)
 	return err
 }
 

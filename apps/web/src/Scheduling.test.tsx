@@ -18,6 +18,7 @@ function mockAPI(status = 200, roster?: () => Response) {
       if (path.endsWith('/class-series')) return response({ id: 's1', ...JSON.parse(options.body as string), sessions: [session] });
       return response(path.endsWith('/settings/scheduling') ? { travelGapMinutes: 45, version: 2 } : session);
     }
+    if (path.endsWith('/home')) return response({students:[]});
     if (path.endsWith('/skills')) return response({ items: [] });
     if (path.endsWith('/venues')) return response({ items: [venue] });
     if (path.endsWith('/class-types')) return response({ items: [classType] });
@@ -40,7 +41,7 @@ it('renders Hong Kong dates independently of local timezone', () => {
   expect(hkTime('2026-11-18T01:00:00Z')).toBe('09:00');
 });
 
-it.each(['parent', 'student'] as const)('shows %s a catalogue without booking or administration controls', async role => {
+it.each(['parent', 'student'] as const)('shows %s a catalogue without roster or administration controls', async role => {
   mockAPI(); render(<Schedule role={role} csrfToken="csrf" expired={() => false} t={t}/>);
   expect(await screen.findByRole('heading', { name: 'Youth beginners' })).toBeVisible();
   expect(screen.getByText('This is the school’s class catalogue, not your bookings.')).toBeVisible();
@@ -187,4 +188,40 @@ it.each(['admin', 'coach'] as const)('opens the live roster for the %s and clear
   await user.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('region', { name: 'Class roster' })).not.toBeInTheDocument();
+});
+
+it('reserves a matching vacancy with a prepaid credit and refreshes tuition and balance', async () => {
+  const date = hkDate(new Date(Date.now()+86400000));
+  const lesson = {...session, startsAt: date+'T09:00:00+08:00', endsAt: date+'T10:00:00+08:00',reserved:2,capacity:3};
+  let available = 1;
+  const api = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith('/home')) return response({
+      bookingValidity:{validityRule:'lesson_end',version:1},tuition:[{name:'Term',priceMinor:150000}],
+      students:[{id:'amy',name:'Amy',level:'Beginner',credits:{available,reserved:1-available,
+        packages:available ? [{id:'pack',available,expiresOn:null}] : []}}],
+    });
+    if (path.includes('/bookings?')) return response({items:available ? [] : [{studentId:'amy',status:'reserved',class:lesson}]});
+    if (path.endsWith('/students/amy/bookings')) {
+      expect(JSON.parse(String(options?.body))).toMatchObject({classId:'c1',creditPackageId:'pack',bookingValidityVersion:1});
+      available=0;
+      return response({class:lesson});
+    }
+    if (path.includes('/classes?')) return response({items:[lesson,{...lesson,id:'advanced',level:'Advanced'}, {...lesson,id:'full',reserved:3}]});
+    return response({items:[]});
+  });
+  vi.stubGlobal('fetch',api);
+  const user=userEvent.setup();
+  render(<Schedule role="student" csrfToken="csrf" expired={()=>false} t={t}/>);
+  await screen.findByText('Amy · Beginner');
+  expect(screen.getByText('Different level')).toBeVisible();
+  await user.click(screen.getByText('Next tuition · 10 lessons'));
+  expect(screen.getByText('Term · HK$ 1500.00')).toBeVisible();
+  const dialog = document.querySelector('dialog')!;
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  await user.click(screen.getByRole('button',{name:/Reserve Youth/}));
+  await user.click(screen.getByRole('button',{name:'Confirm booking'}));
+  expect(await screen.findByText('0 credits available')).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Reserve Youth/})).toBeNull();
+  expect(screen.getByText('Booked')).toBeVisible();
 });

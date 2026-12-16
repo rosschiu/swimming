@@ -204,7 +204,7 @@ func canRequestLessonChange(b changeBooking, original ClassSession, now time.Tim
 }
 
 func (a *API) lessonChangeOptions(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" {
+	if s.User.Role != "parent" && s.User.Role != "admin" && s.User.Role != "student" {
 		fail(w, 403, "forbidden", "Guardian access is required")
 		return
 	}
@@ -228,6 +228,11 @@ func (a *API) lessonChangeOptions(w http.ResponseWriter, r *http.Request, s Sess
 		internal(w, err)
 		return
 	}
+	left, err := makeupLeft(ctx, tx, b.PackageID)
+	if err != nil {
+		internal(w, err)
+		return
+	}
 	cutoff, _, err := changeWindow(ctx, tx)
 	if err != nil {
 		internal(w, err)
@@ -245,7 +250,7 @@ func (a *API) lessonChangeOptions(w http.ResponseWriter, r *http.Request, s Sess
 	}
 	items := []ClassSession{}
 	now := a.now().UTC().Truncate(time.Microsecond)
-	if err == nil && canRequestLessonChange(b, original, now, cutoff) {
+	if err == nil && left > 0 && canRequestLessonChange(b, original, now, cutoff) {
 		var reserved, pending bool
 		reserved, err = hasBookingReservation(ctx, tx, b.PackageID, b.ID)
 		if err == nil {
@@ -256,7 +261,7 @@ func (a *API) lessonChangeOptions(w http.ResponseWriter, r *http.Request, s Sess
 			return
 		}
 		if !reserved || pending {
-			financeCommit(w, r, tx, 200, map[string]any{"items": items, "cutoffHours": cutoff})
+			financeCommit(w, r, tx, 200, map[string]any{"items": items, "cutoffHours": cutoff, "makeupLeft": left})
 			return
 		}
 		settings, err := effectiveBookingValidity(ctx, tx)
@@ -287,7 +292,7 @@ func (a *API) lessonChangeOptions(w http.ResponseWriter, r *http.Request, s Sess
 			}
 		}
 	}
-	financeCommit(w, r, tx, 200, map[string]any{"items": items, "cutoffHours": cutoff})
+	financeCommit(w, r, tx, 200, map[string]any{"items": items, "cutoffHours": cutoff, "makeupLeft": left})
 }
 
 func (a *API) requestLessonChange(w http.ResponseWriter, r *http.Request, s Session) {
@@ -295,7 +300,7 @@ func (a *API) requestLessonChange(w http.ResponseWriter, r *http.Request, s Sess
 }
 
 func (a *API) saveLessonChangeRequest(w http.ResponseWriter, r *http.Request, s Session, notifyCoach bool) {
-	if s.User.Role != "parent" {
+	if s.User.Role != "parent" && s.User.Role != "admin" && s.User.Role != "student" {
 		fail(w, 403, "forbidden", "Guardian access is required")
 		return
 	}
@@ -405,6 +410,9 @@ func (a *API) saveLessonChangeRequest(w http.ResponseWriter, r *http.Request, s 
 		internal(w, err)
 		return
 	}
+	if !checkMakeup(w, ctx, tx, b.PackageID) {
+		return
+	}
 	// Snapshot both lessons before the coach makes a decision.
 	_, err = tx.Exec(ctx, `INSERT INTO lesson_change_requests(id,booking_id,original_class_id,target_class_id,original_class,target_class,
 		requested_by,requested_at,settings_version,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -483,7 +491,7 @@ func (a *API) decideLessonChange(w http.ResponseWriter, r *http.Request, s Sessi
 }
 
 func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s Session, notifyRequester bool) {
-	if s.User.Role != "coach" {
+	if s.User.Role != "coach" && s.User.Role != "admin" {
 		fail(w, 403, "forbidden", "The original class coach decides lesson changes")
 		return
 	}
@@ -515,7 +523,7 @@ func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	var active bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role='coach' AND active FOR SHARE)", s.User.ID).Scan(&active); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role=$2 AND active FOR SHARE)", s.User.ID, s.User.Role).Scan(&active); err != nil {
 		internal(w, err)
 		return
 	}
@@ -524,7 +532,7 @@ func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	id := r.PathValue("id")
-	x, err := scanLessonChange(tx.QueryRow(ctx, lessonChangeSelect+" WHERE r.id=$1 AND original.coach_id=$2 FOR UPDATE OF r,original", id, s.User.ID))
+	x, err := scanLessonChange(tx.QueryRow(ctx, lessonChangeSelect+" WHERE r.id=$1 AND (original.coach_id=$2 OR $3='admin') FOR UPDATE OF r,original", id, s.User.ID, s.User.Role))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Lesson change request not found")
 		return
@@ -532,6 +540,17 @@ func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s
 	if err != nil {
 		internal(w, err)
 		return
+	}
+	if s.User.Role == "coach" && x.Status == "pending" {
+		var only bool
+		if err := tx.QueryRow(ctx, "SELECT admin_approval_only FROM lesson_settings WHERE id FOR SHARE").Scan(&only); err != nil {
+			internal(w, err)
+			return
+		}
+		if only {
+			fail(w, 403, "admin_approval", "Only administrators can decide requests under the current policy")
+			return
+		}
 	}
 	if x.Status != "pending" {
 		sameReason := x.DecisionReason == nil && in.Reason == nil ||
@@ -587,6 +606,9 @@ func (a *API) approveLessonChange(ctx context.Context, tx pgx.Tx, w http.Respons
 		internal(w, err)
 		return time.Time{}, false
 	}
+	if !checkMakeup(w, ctx, tx, b.PackageID) {
+		return time.Time{}, false
+	}
 	reviewed := x.TargetClass
 	if !target.StartsAt.Equal(reviewed.StartsAt) || !target.EndsAt.Equal(reviewed.EndsAt) ||
 		target.VenueID != reviewed.VenueID || target.CoachID != reviewed.CoachID ||
@@ -630,4 +652,22 @@ func (a *API) approveLessonChange(ctx context.Context, tx pgx.Tx, w http.Respons
 		return time.Time{}, false
 	}
 	return now, true
+}
+
+func makeupLeft(ctx context.Context, tx pgx.Tx, packageID string) (int, error) {
+	var left int
+	err := tx.QueryRow(ctx, `SELECT greatest(0,makeup_limit-(SELECT count(*) FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id WHERE b.credit_package_id=$1 AND r.status='approved')) FROM lesson_settings WHERE id`, packageID).Scan(&left)
+	return left, err
+}
+func checkMakeup(w http.ResponseWriter, ctx context.Context, tx pgx.Tx, id string) bool {
+	left, err := makeupLeft(ctx, tx, id)
+	if err != nil {
+		internal(w, err)
+		return false
+	}
+	if left == 0 {
+		fail(w, 409, "makeup_limit", "No makeup lessons left in this package")
+		return false
+	}
+	return true
 }

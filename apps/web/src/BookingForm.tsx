@@ -4,27 +4,34 @@ import type { components } from './generated/api';
 import { bookingCreditCovers, classLabel, hkDate, hkTime, rangeEnd, closureReason, type PoolClosure, type ClassSession } from './scheduling';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
-type CreditPackage = components['schemas']['CreditHistoryPackage'];
+type CreditPackage = Pick<components['schemas']['CreditHistoryPackage'], 'id' | 'expiresOn' | 'available'> & {sourcePackageId?: string | null};
 type CreditHistory = components['schemas']['CreditHistory'];
 type BookingInput = components['schemas']['BookingInput'];
 type Choices = { closures?: PoolClosure[]; classes: ClassSession[]; packages: CreditPackage[]; validity: CreditHistory['bookingValidity'] };
-type Props = ProtectedProps & { student: Student; admin: boolean; onBooked: (startsAt: string) => void };
+type Props = ProtectedProps & { student: Pick<Student,'id'|'level'|'name'>;
+  reservation?: {lesson: ClassSession; credit: CreditPackage; validity: Choices['validity']; close: () => void};
+  admin: boolean; onBooked: (startsAt: string) => void };
 
 const shiftDate = (date: string, days: number) => { const day = new Date(`${date}T12:00:00+08:00`); day.setUTCDate(day.getUTCDate() + days); return hkDate(day); };
 // Spend the credit that expires first; packages without expiry come last.
 const byExpiry = (a: CreditPackage, b: CreditPackage) => (a.expiresOn ?? '9999-12-31').localeCompare(b.expiresOn ?? '9999-12-31');
 
-export default function BookingForm({ csrfToken, expired, t, student, admin, onBooked }: Props) {
+export default function BookingForm({ csrfToken, expired, t, student, admin, onBooked, reservation }: Props) {
   const api = useProtectedRequest(expired);
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!reservation);
   const [date, setDate] = useState(hkDate);
+  const [month,setMonth] = useState(false);
   const [range, setRange] = useState(() => ({ from: hkDate() }));
-  const [choices, setChoices] = useState<Choices | 'error' | null>(null);
-  const [classId, setClassId] = useState('');
-  const [packageId, setPackageId] = useState('');
+  const [choices, setChoices] = useState<Choices | 'error' | null>(reservation ? {classes:[reservation.lesson], packages:[reservation.credit], validity:reservation.validity} : null);
+  const [classId, setClassId] = useState(reservation?.lesson.id ?? '');
+  const [packageId, setPackageId] = useState(reservation?.credit.id ?? '');
   const [reason, setReason] = useState('');
-  const [input, setInput] = useState<BookingInput | null>(null);
+  const [input, setInput] = useState<BookingInput | null>(() => reservation ? {
+    classId: reservation.lesson.id, classVersion: reservation.lesson.version,
+    classTypeVersion: reservation.lesson.classTypeVersion, creditPackageId: reservation.credit.id,
+    bookingValidityVersion: reservation.validity.version, idempotencyKey: crypto.randomUUID(),
+  } : null);
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -34,9 +41,9 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
   const path = `/students/${encodeURIComponent(student.id)}`;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || reservation) return;
     let current = true;
-    const query = new URLSearchParams({ from: range.from, to: rangeEnd(range.from) });
+    const query = new URLSearchParams({ from: range.from, to: month ? shiftDate(range.from,29) : rangeEnd(range.from) });
     void Promise.all([api<{ items: ClassSession[]; closures?: PoolClosure[] }>(`/classes?${query}`), api<CreditHistory>(`${path}/credit-history`)])
       .then(([classes, history]) => {
         if (current) setChoices({
@@ -48,7 +55,7 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
       })
       .catch(error => { if (current && !isAborted(error)) setChoices('error'); });
     return () => { current = false; };
-  }, [api, admin, open, path, range, student.level]);
+  }, [api, admin, month, open, path, range, student.level, reservation]);
 
   function reload(from: string) {
     setChoices(null);
@@ -99,7 +106,7 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
       setInput(null);
       setUncertain(false);
       setFailure(error.code ?? 'unknown');
-      reload(range.from);
+      if (!reservation) reload(range.from);
     } finally {
       submitting.current = false;
       setPending(false);
@@ -123,9 +130,9 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
     {open && <div className="panel">
       <h3>{t('Book a lesson', '預約課堂')}</h3>
       {failure && <p role="alert" className="error">{Object.hasOwn(messages, failure) ? messages[failure] : t('Could not book the lesson. Review the refreshed options and try again.', '未能預約課堂。請檢查最新選項後再試。')}</p>}
-      {input && options && lesson && creditPackage ? <div>
+      {reservation && failure ? <button onClick={reservation.close}>{t('Refresh schedule','重新載入時間表')}</button> : input && options && lesson && creditPackage ? <div>
         <h4>{t('Review booking', '檢查預約')}</h4>
-        <p>{student.name} · {classLabel(lesson)}</p>
+        <p>{student.name} · {reservation && lesson.level + " · "}{classLabel(lesson)}</p>
         <p>{t('Uses one credit', '使用一堂')} · {packageLabel(creditPackage)}</p>
         <p>{options.validity.validityRule === 'lesson_start'
           ? t('The credit must be valid when the lesson starts.', '堂數須於課堂開始時有效。')
@@ -135,16 +142,17 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
         {uncertain && <p role="alert" className="error">{t('The result could not be confirmed. Retry this same booking to check its outcome.', '未能確認預約結果。請重試同一項預約以確認結果。')}</p>}
         <div className="form-actions">
           <button disabled={pending} onClick={() => void submit()}>{pending ? t('Confirming…', '正在確認…') : uncertain ? t('Retry same booking', '重試同一項預約') : t('Confirm booking', '確認預約')}</button>
-          {!uncertain && <button className="outline" disabled={pending} onClick={() => setInput(null)}>{t('Edit booking', '編輯預約')}</button>}
+          {!uncertain && <button className="outline" disabled={pending} onClick={reservation ? reservation.close : () => setInput(null)}>{reservation ? t('Cancel','取消') : t('Edit booking', '編輯預約')}</button>}
         </div>
       </div> : <>
+        <button type="button" className="outline" onClick={()=>{setMonth(!month); reload(range.from);}}>{month ? t('Show 7 days','顯示七日') : t('Show 30 days','顯示三十日')}</button>
         <div className="week-picker">
           <button type="button" className="outline" disabled={range.from <= today} onClick={() => { const from = shiftDate(range.from, -7) < today ? today : shiftDate(range.from, -7); setDate(from); setFailure(null); reload(from); }}>{t('Previous week', '上一週')}</button>
           <div><label htmlFor={`${id}-date`}>{t('Show classes from', '顯示此日期起的課堂')}</label>
             <input id={`${id}-date`} type="date" required min={today} value={date} onChange={event => { setDate(event.target.value); if (event.target.value >= today) { setFailure(null); reload(event.target.value); } }}/></div>
           <button type="button" className="outline" onClick={() => { const from = shiftDate(range.from, 7); setDate(from); setFailure(null); reload(from); }}>{t('Next week', '下一週')}</button>
         </div>
-        <p className="muted">{range.from}–{rangeEnd(range.from)} · {t('Hong Kong time', '香港時間')}</p>
+        <p className="muted">{range.from}–{month ? shiftDate(range.from,29) : rangeEnd(range.from)} · {t('Hong Kong time', '香港時間')}</p>
         {choices === 'error' ? <div><p role="alert">{t('Could not load booking options.', '未能載入預約選項。')}</p><button type="button" className="outline" onClick={() => reload(range.from)}>{t('Retry', '重試')}</button></div> : !options ? <p role="status">{t('Loading booking options…', '正在載入預約選項…')}</p> : <form onSubmit={event => {
           event.preventDefault();
           if (!options || !lesson || !creditPackage || (override && (!reason.trim() || [...reason.trim()].length > 500))) return;
@@ -164,9 +172,9 @@ export default function BookingForm({ csrfToken, expired, t, student, admin, onB
             {days.map(day => <div key={day} role="group" aria-label={day}>
               <p className="eyebrow choice-day">{day}</p>
               {options.classes.filter(item => hkDate(new Date(item.startsAt)) === day).map(value => <label key={value.id} className={classId === value.id ? 'choice-card choice-selected' : 'choice-card'}>
-                <input type="radio" name={`${id}-class`} value={value.id} checked={classId === value.id} onChange={() => chooseClass(value.id)}/>
+                <input type="radio" name={`${id}-class`} value={value.id} disabled={value.reserved !== undefined && value.reserved >= value.capacity} checked={classId === value.id} onChange={() => chooseClass(value.id)}/>
                 <span className="choice-time">{hkTime(value.startsAt)}–{hkTime(value.endsAt)}</span>
-                <span className="choice-body"><strong>{value.classTypeName}</strong><span className="muted">{value.venueName} · {value.coachName}{admin ? ` · ${value.level}` : ''}</span></span>
+                <span className="choice-body"><strong>{value.classTypeName}</strong>{value.reserved !== undefined && <span>{value.level} · {value.capacity-value.reserved} {t('free','空位')}</span>}<span className="muted">{value.venueName} · {value.coachName}{admin ? ` · ${value.level}` : ''}</span></span>
               </label>)}
             </div>)}
           </fieldset>

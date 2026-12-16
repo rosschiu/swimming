@@ -102,3 +102,13 @@ it('opens checkout for a guardian’s only linked child without asking',async()=
  render(<Packages role="parent" {...props}/>);
  await waitFor(()=>expect(screen.getByLabelText('Choose child')).toHaveValue('amy'));expect(await screen.findByRole('heading',{name:'Purchase history'})).toBeVisible();
 });
+
+it('distinguishes a confirmed offline payment from a simulated payment', async () => {
+  mockApi(path => path.endsWith('/students/amy/purchases')
+    ? response({items:[{...purchase, status:'paid', receiptId:'manual', attempts:[]}]}) : undefined);
+  render(<Packages role="parent" {...props}/>);
+  await selectAmy();
+  expect(await screen.findByText('Payment received')).toBeVisible();
+  expect(screen.getByRole('button',{name:'View receipt'})).toBeEnabled();
+  expect(screen.queryByText('Paid (simulated)')).not.toBeInTheDocument();
+});

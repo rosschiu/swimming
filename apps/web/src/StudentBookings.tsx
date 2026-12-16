@@ -100,12 +100,12 @@ function BookingResults({ studentId, role, csrfToken, expired, t, from, to, onRe
           <p className="muted">{lesson.venueName} · {lesson.coachName}</p>
           {active && <p>{t('Attendance', '出席記錄')} <span className="tag">{attendanceSummary(attendance, t)}</span></p>}
           {cancellation && <p className="muted">{cancellation.bySchool ? t('Cancelled by the school', '學校已取消') : cancellation.timing === 'early' ? t('Cancelled on time', '準時取消') : t('Cancelled late', '逾時取消')} · {creditLabel(cancellation.creditOutcome, t)}</p>}
-          {role === 'parent' && active && !attendance && Date.parse(lesson.startsAt) > Date.now() && <div className="form-actions">
+          {active && !attendance && Date.parse(lesson.startsAt) > Date.now() && <div className="form-actions">
             <RequestLessonChange studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t}/>
-            <CancelLesson studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t} onCancelled={booking => {
+            {role === 'parent' && <CancelLesson studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t} onCancelled={booking => {
               setResult(previous => Array.isArray(previous) ? previous.map(item => item.id === booking.id ? booking : item) : previous);
               onChanged();
-            }}/>
+            }}/> }
           </div>}
         </div><span className="tag">{active ? t('Reserved', '已預約') : t('Cancelled', '已取消')}</span>
       </li>;

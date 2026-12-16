@@ -50,13 +50,22 @@ function SwimmerCard({ student, guardian, follow, t }: { student: HomeStudent; g
       ? <RouteLink className="lesson-link" to={{ view: 'students', studentId: student.id, bookingId: student.nextLesson.id }} follow={follow}><LessonSummary lesson={student.nextLesson.class} t={t}/></RouteLink>
       : <p className="muted">{t('No upcoming lessons booked.', '暫未預約任何課堂。')}</p>}
     {student.upcomingCount > 1 && <p className="muted">{t(`${student.upcomingCount - 1} more booked after this`, `之後還有 ${student.upcomingCount - 1} 堂已預約`)}</p>}
-    {guardian && credits && <p className="credit-line">
+    {credits && <p className="credit-line">
       <strong>{t(`${credits.available} ${credits.available === 1 ? 'lesson' : 'lessons'} left to book`, `尚餘 ${credits.available} 堂可預約`)}</strong>
       {credits.nextExpiry && <span className="muted"> · {t(`use by ${expiryDate(credits.nextExpiry, t)}`, `${expiryDate(credits.nextExpiry, t)} 前使用`)}</span>}
     </p>}
+    {credits?.activePackages?.map((pack,index)=><div className="package-balance" key={index}>
+      <strong>{t(`${pack.remaining} of ${pack.credits} lessons remaining`,`尚餘 ${pack.remaining} / ${pack.credits} 堂`)}</strong>
+      <progress max={pack.credits} value={pack.remaining} aria-label={t('Remaining prepaid lessons','剩餘預繳堂數')}/>
+      <span>{t(`${pack.makeupLeft} makeups left`,`可調堂數 ${pack.makeupLeft}`)}{pack.expiresOn && ' · '+pack.expiresOn}</span>
+    </div>)}
+    {credits && credits.available+credits.reserved<=1 && (guardian ?
+      <RouteLink className="button-link" to={{view:'packages'}} follow={follow}>{t('Renew tuition','續費')}</RouteLink> :
+      <p>{t('Ask your guardian to renew tuition.','請家長續費。')}</p>)}
     {student.pendingChanges > 0 && <p className="chip">{t(`${student.pendingChanges} lesson change awaiting the coach`, `${student.pendingChanges} 項調課申請待教練處理`)}</p>}
     <div className="home-actions">
       <RouteLink className="button-link" to={profile} follow={follow}>{guardian ? t('Lessons and booking', '課堂及預約') : t('My lessons and progress', '我的課堂及進度')}</RouteLink>
+      {!guardian && <RouteLink className="button-link outline-link" to={{view:'schedule'}} follow={follow}>{t('Reserve a class','預約課堂')}</RouteLink>}
       {guardian && credits && credits.available === 0 && <RouteLink className="button-link outline-link" to={{ view: 'packages' }} follow={follow}>{t('Buy lessons', '購買課堂')}</RouteLink>}
     </div>
   </section>;

@@ -59,6 +59,8 @@ export default function Notifications({ csrfToken, expired, t, coach, follow, on
       case 'booking.cancelled': return t('A lesson was cancelled.', '課堂已取消。');
       case 'class.cancelled': return t('The school cancelled a lesson. The credit has been returned.', '學校已取消課堂，堂數已退回。');
       case 'class.coach_changed': return t('A lesson has a new coach. The time and place are unchanged.', '課堂已更換教練，時間及地點不變。');
+      case 'tuition.renew': return t('One prepaid lesson remained when this reminder was sent. Check the current balance before renewing.', '發出提醒時尚餘一堂，續費前請核對最新堂數。');
+      case 'lesson_change.transferred': return t('A lesson transfer was approved. Check your updated roster.','調課已獲批准，請查看最新名單。');
       case 'booking.reminder': return t('Reminder: a booked lesson is coming up. Open it for the time and place.', '提醒：已預約的課堂即將開始，請打開查看時間及地點。');
       case 'progress.created': return t('A teaching update was shared.', '已分享教學更新。');
       case 'progress.updated': return t('A teaching update was corrected.', '教學更新已修正。');
@@ -74,10 +76,10 @@ export default function Notifications({ csrfToken, expired, t, coach, follow, on
       const isRequest = item.kind === 'lesson_change.requested';
       const isBooking = item.kind === 'booking.created' || item.kind === 'booking.cancelled' || item.kind === 'class.cancelled' || item.kind === 'class.coach_changed' || item.kind === 'booking.reminder';
       // Coaches cannot open a family's booking page, so a cancellation takes them to their schedule.
-      const scheduleNotice = item.kind === 'booking.cancelled' || item.kind === 'class.cancelled' || item.kind === 'class.coach_changed';
-      const destination: Route = coach && scheduleNotice ? { view: 'schedule' } : { view: isRequest ? 'lesson-changes' : 'students', studentId: item.studentId,
+      const scheduleNotice = item.kind === 'lesson_change.transferred' || item.kind === 'booking.cancelled' || item.kind === 'class.cancelled' || item.kind === 'class.coach_changed';
+      const destination: Route = item.kind==='tuition.renew' ? {view:'packages'} : coach && scheduleNotice ? { view: 'schedule' } : { view: isRequest ? 'lesson-changes' : 'students', studentId: item.studentId,
         bookingId: isBooking ? item.sourceId : undefined, lessonChangeId: isRequest || isDecision ? item.sourceId : undefined };
-      return <article className="panel" key={item.id}><h2>{item.studentName}</h2><p>{description(item.kind)}</p><p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(undefined, { timeZone: 'Asia/Hong_Kong' })}</time> · {item.readAt ? t('Read', '已讀') : t('Unread', '未讀')}</p><div className="form-actions"><a className="action-link" href={routePath(destination)} onClick={event => follow(event, destination)}>{isRequest ? t('View lesson change request', '查看調課申請') : isDecision ? t('View lesson change decision', '查看調課結果') : coach && scheduleNotice ? t('Open schedule', '開啟時間表') : isBooking ? t('View booking', '查看預約') : t('Open current student profile', '開啟學員最新資料')}</a>{!item.readAt && <button className="outline" disabled={reading !== null || loading} onClick={() => markRead(item)}>{t('Mark read', '標記已讀')}</button>}</div></article>;
+      return <article className="panel" key={item.id}><h2>{item.studentName}</h2><p>{description(item.kind)}</p><p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(undefined, { timeZone: 'Asia/Hong_Kong' })}</time> · {item.readAt ? t('Read', '已讀') : t('Unread', '未讀')}</p><div className="form-actions"><a className="action-link" href={routePath(destination)} onClick={event => follow(event, destination)}>{item.kind==='tuition.renew' ? t('Review tuition','查看學費') : isRequest ? t('View lesson change request', '查看調課申請') : isDecision ? t('View lesson change decision', '查看調課結果') : coach && scheduleNotice ? t('Open schedule', '開啟時間表') : isBooking ? t('View booking', '查看預約') : t('Open current student profile', '開啟學員最新資料')}</a>{!item.readAt && <button className="outline" disabled={reading !== null || loading} onClick={() => markRead(item)}>{t('Mark read', '標記已讀')}</button>}</div></article>;
     })}</div>
     {!loading && !error && !items.length && <p className="panel">{t('No notifications yet.', '暫無通知。')}</p>}{cursor && <button disabled={loading || reading !== null} onClick={() => load(true)}>{t('Load more', '載入更多')}</button>}
   </section>;

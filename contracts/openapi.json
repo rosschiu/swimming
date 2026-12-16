@@ -43,7 +43,7 @@
       "get": {
         "operationId": "getHome",
         "summary": "Get the signed-in account home summary",
-        "description": "Role-specific summary for the landing screen. Guardians and students receive their linked swimmers with the next upcoming unmarked lesson; guardians also receive usable credit totals and pending lesson-change counts. Coaches receive their own lessons from the start of the Hong Kong day, and administrators receive today's lessons and the action queue. Lesson lists are limited to 20 entries. Credit totals do not run expiry; a package past its Hong Kong expiry date contributes no available credits.",
+        "description": "Role-specific summary for the landing screen. Guardians and students receive their linked swimmers with the next upcoming unmarked lesson; both receive usable credit totals. Students receive available booking credits and current ten-lesson prices in HKD cents. Guardians receive pending lesson-change counts. Coaches receive their own lessons from the start of the Hong Kong day, and administrators receive today's lessons and the action queue. Lesson lists are limited to 20 entries. Credit totals do not run expiry; a package past its Hong Kong expiry date contributes no available credits.",
         "security": [
           {
             "sessionCookie": []
@@ -723,7 +723,7 @@
       },
       "post": {
         "operationId": "createBooking",
-        "description": "Administrators and current guardians may reserve one place and one credit for a future class. Only administrators may override a level mismatch, which requires a reason. An identical idempotent replay rechecks current student access.",
+        "description": "Administrators, current guardians and self-linked students may reserve one place and one credit for a future class. Only administrators may override a level mismatch, which requires a reason. An identical idempotent replay rechecks current student access.",
         "security": [
           {
             "sessionCookie": []
@@ -3614,22 +3614,22 @@
               }
             }
           },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClassSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -3737,22 +3737,22 @@
               }
             }
           },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProgressNote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -3932,22 +3932,22 @@
               }
             }
           },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Skill"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -4127,22 +4127,22 @@
               }
             }
           },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MilestoneEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -4594,6 +4594,16 @@
       "post": {
         "operationId": "createPackageOffer",
         "responses": {
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageOffer"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -4610,16 +4620,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Idempotent replay",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PackageOffer"
                 }
               }
             }
@@ -4718,6 +4718,16 @@
       "post": {
         "operationId": "createPurchase",
         "responses": {
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Purchase"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -4734,16 +4744,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Idempotent replay",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Purchase"
                 }
               }
             }
@@ -4999,6 +4999,16 @@
       "post": {
         "operationId": "createPaymentAttempt",
         "responses": {
+          "200": {
+            "description": "Idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttempt"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -5015,16 +5025,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Idempotent replay",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaymentAttempt"
                 }
               }
             }
@@ -5301,22 +5301,22 @@
               }
             }
           },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "201": {
             "description": "Recovery created",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreditRecovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5374,8 +5374,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Grant created",
+          "200": {
+            "description": "Replayed grant",
             "content": {
               "application/json": {
                 "schema": {
@@ -5384,8 +5384,8 @@
               }
             }
           },
-          "200": {
-            "description": "Replayed grant",
+          "201": {
+            "description": "Grant created",
             "content": {
               "application/json": {
                 "schema": {
@@ -5665,7 +5665,7 @@
     "/api/v1/students/{id}/bookings/{bookingId}/change-options": {
       "get": {
         "operationId": "listLessonChangeOptions",
-        "summary": "List eligible target classes for a linked guardian",
+        "summary": "List eligible replacements for the student, guardian or administrator",
         "responses": {
           "200": {
             "description": "Success",
@@ -5766,8 +5766,18 @@
     "/api/v1/students/{id}/bookings/{bookingId}/change-requests": {
       "post": {
         "operationId": "requestLessonChange",
-        "summary": "Request a lesson change as a linked guardian",
+        "summary": "Request a lesson change as the student, guardian or administrator",
         "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonChange"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Created",
             "content": {
@@ -5778,12 +5788,12 @@
               }
             }
           },
-          "200": {
-            "description": "Success",
+          "400": {
+            "description": "Invalid JSON",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LessonChange"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -5810,16 +5820,6 @@
           },
           "404": {
             "description": "Record not found in current scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid JSON",
             "content": {
               "application/json": {
                 "schema": {
@@ -6026,7 +6026,7 @@
     "/api/v1/lesson-changes/{id}/decision": {
       "put": {
         "operationId": "decideLessonChange",
-        "summary": "Decide a lesson change as the current original coach",
+        "summary": "Decide a lesson change as administrator or authorised original coach",
         "responses": {
           "200": {
             "description": "Success",
@@ -6034,6 +6034,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LessonChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -6060,16 +6070,6 @@
           },
           "404": {
             "description": "Record not found in current scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid JSON",
             "content": {
               "application/json": {
                 "schema": {
@@ -6319,8 +6319,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Imported",
+          "200": {
+            "description": "Same file already imported",
             "content": {
               "application/json": {
                 "schema": {
@@ -6329,8 +6329,8 @@
               }
             }
           },
-          "200": {
-            "description": "Same file already imported",
+          "201": {
+            "description": "Imported",
             "content": {
               "application/json": {
                 "schema": {
@@ -6702,7 +6702,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PoolClosure"
+                "$ref": "#/components/schemas/PoolClosureInput"
               }
             }
           }
@@ -6717,6 +6717,193 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/purchases/{id}/confirm": {
+      "post": {
+        "operationId": "confirmPayment",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Purchase"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/announcements": {
+      "get": {
+        "operationId": "listAnnouncements",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Announcement"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "publishAnnouncement",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Announcement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "audience": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "parent",
+                      "coach",
+                      "student"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "audience",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -7985,6 +8172,38 @@
             "type": "integer",
             "minimum": 0
           },
+          "lessons": {
+            "type": "array",
+            "description": "Non-cancelled bookings in package order. A null slot belongs to another coach.",
+            "items": {
+              "type": "object",
+              "nullable": true,
+              "properties": {
+                "classId": {
+                  "type": "string"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "ill",
+                    "unmarked"
+                  ]
+                }
+              },
+              "required": [
+                "classId",
+                "startsAt",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
           "makeups": {
             "type": "array",
             "items": {
@@ -8008,6 +8227,14 @@
               ],
               "additionalProperties": false
             }
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "makeupLeft": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -8255,6 +8482,14 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          },
+          "makeupLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "adminApprovalOnly": {
+            "type": "boolean"
           }
         }
       },
@@ -8993,7 +9228,9 @@
               "booking.cancelled",
               "class.cancelled",
               "class.coach_changed",
-              "booking.reminder"
+              "booking.reminder",
+              "tuition.renew",
+              "lesson_change.transferred"
             ]
           },
           "sourceId": {
@@ -9798,10 +10035,7 @@
             "nullable": true
           },
           "simulated": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
+            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -10320,6 +10554,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 8760
+          },
+          "makeupLeft": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -10451,6 +10689,59 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "available": {
+                  "type": "integer"
+                },
+                "expiresOn": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "available",
+                "expiresOn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "activePackages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "credits": {
+                  "type": "integer"
+                },
+                "remaining": {
+                  "type": "integer"
+                },
+                "makeupLeft": {
+                  "type": "integer"
+                },
+                "expiresOn": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "credits",
+                "remaining",
+                "makeupLeft",
+                "expiresOn"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
@@ -10571,6 +10862,28 @@
           },
           "actionQueue": {
             "$ref": "#/components/schemas/AdminActionQueue"
+          },
+          "bookingValidity": {
+            "$ref": "#/components/schemas/BookingValiditySettings"
+          },
+          "tuition": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "priceMinor": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "priceMinor"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
@@ -11247,7 +11560,10 @@
               "maintenance",
               "cleaning",
               "repair",
-              "open"
+              "open",
+              "holiday",
+              "weather",
+              "event"
             ]
           },
           "venueName": {
@@ -11258,6 +11574,83 @@
           "venueId",
           "date",
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "PoolClosureInput": {
+        "type": "object",
+        "properties": {
+          "venueId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "maintenance",
+              "cleaning",
+              "repair",
+              "open",
+              "holiday",
+              "weather",
+              "event"
+            ]
+          },
+          "venueName": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string",
+            "format": "date"
+          },
+          "classes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "venueId",
+          "date",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "parent",
+              "coach",
+              "student"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "audience",
+          "message",
+          "id",
+          "publishedAt"
         ],
         "additionalProperties": false
       }

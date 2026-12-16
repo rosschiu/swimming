@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Get the signed-in account home summary
-         * @description Role-specific summary for the landing screen. Guardians and students receive their linked swimmers with the next upcoming unmarked lesson; guardians also receive usable credit totals and pending lesson-change counts. Coaches receive their own lessons from the start of the Hong Kong day, and administrators receive today's lessons and the action queue. Lesson lists are limited to 20 entries. Credit totals do not run expiry; a package past its Hong Kong expiry date contributes no available credits.
+         * @description Role-specific summary for the landing screen. Guardians and students receive their linked swimmers with the next upcoming unmarked lesson; both receive usable credit totals. Students receive available booking credits and current ten-lesson prices in HKD cents. Guardians receive pending lesson-change counts. Coaches receive their own lessons from the start of the Hong Kong day, and administrators receive today's lessons and the action queue. Lesson lists are limited to 20 entries. Credit totals do not run expiry; a package past its Hong Kong expiry date contributes no available credits.
          */
         get: operations["getHome"];
         put?: never;
@@ -201,7 +201,7 @@ export interface paths {
         /** @description Administrators, current guardians and self-linked students may list bookings by the class start date. */
         get: operations["listStudentBookings"];
         put?: never;
-        /** @description Administrators and current guardians may reserve one place and one credit for a future class. Only administrators may override a level mismatch, which requires a reason. An identical idempotent replay rechecks current student access. */
+        /** @description Administrators, current guardians and self-linked students may reserve one place and one credit for a future class. Only administrators may override a level mismatch, which requires a reason. An identical idempotent replay rechecks current student access. */
         post: operations["createBooking"];
         delete?: never;
         options?: never;
@@ -1263,7 +1263,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List eligible target classes for a linked guardian */
+        /** List eligible replacements for the student, guardian or administrator */
         get: operations["listLessonChangeOptions"];
         put?: never;
         post?: never;
@@ -1282,7 +1282,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request a lesson change as a linked guardian */
+        /** Request a lesson change as the student, guardian or administrator */
         post: operations["requestLessonChange"];
         delete?: never;
         options?: never;
@@ -1335,7 +1335,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Decide a lesson change as the current original coach */
+        /** Decide a lesson change as administrator or authorised original coach */
         put: operations["decideLessonChange"];
         post?: never;
         delete?: never;
@@ -1474,6 +1474,38 @@ export interface paths {
         get?: never;
         put: operations["setPoolClosure"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAnnouncements"];
+        put?: never;
+        post: operations["publishAnnouncement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1798,12 +1830,22 @@ export interface components {
             credits?: number;
             enrolled?: number;
             attended?: number;
+            /** @description Non-cancelled bookings in package order. A null slot belongs to another coach. */
+            lessons?: ({
+                classId: string;
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "present" | "absent" | "ill" | "unmarked";
+            } | null)[];
             makeups?: {
                 classId: string;
                 /** Format: date-time */
                 startsAt: string;
                 venue: string;
             }[];
+            remaining?: number;
+            makeupLeft?: number;
         };
         AttendanceEvidence: {
             recordedBy: string;
@@ -1898,6 +1940,8 @@ export interface components {
             reminderEmail: boolean;
             /** Format: int32 */
             version: number;
+            makeupLimit?: number;
+            adminApprovalOnly?: boolean;
         };
         SchedulingSettings: {
             travelGapMinutes: number;
@@ -2065,7 +2109,7 @@ export interface components {
             studentId: string;
             studentName: string;
             /** @enum {string} */
-            kind: "progress.created" | "progress.updated" | "milestone.achieved" | "milestone.revoked" | "booking.created" | "lesson_change.requested" | "lesson_change.approved" | "lesson_change.rejected" | "booking.cancelled" | "class.cancelled" | "class.coach_changed" | "booking.reminder";
+            kind: "progress.created" | "progress.updated" | "milestone.achieved" | "milestone.revoked" | "booking.created" | "lesson_change.requested" | "lesson_change.approved" | "lesson_change.rejected" | "booking.cancelled" | "class.cancelled" | "class.coach_changed" | "booking.reminder" | "tuition.renew" | "lesson_change.transferred";
             sourceId: string;
             sourceVersion: number;
             /** Format: date-time */
@@ -2255,8 +2299,7 @@ export interface components {
             policyVersion: number;
             /** Format: date */
             expiresOn: string | null;
-            /** @enum {boolean} */
-            simulated: true;
+            simulated: boolean;
             /** Format: date-time */
             createdAt: string;
             /** @description Snapshot of the offer's default validity when expiry applies; the expiry is set from the Hong Kong payment date. */
@@ -2369,6 +2412,7 @@ export interface components {
         LessonChangeOptions: {
             items: components["schemas"]["ClassSession"][];
             cutoffHours: number;
+            makeupLeft?: number;
         };
         LessonChangeRequest: {
             targetClassId: string;
@@ -2400,6 +2444,18 @@ export interface components {
             reserved: number;
             /** Format: date */
             nextExpiry: string | null;
+            packages?: {
+                id: string;
+                available: number;
+                /** Format: date */
+                expiresOn: string | null;
+            }[];
+            activePackages?: {
+                credits: number;
+                remaining: number;
+                makeupLeft: number;
+                expiresOn: string | null;
+            }[];
         };
         HomeStudent: {
             id: string;
@@ -2425,6 +2481,11 @@ export interface components {
             pendingLessonChanges: number;
             unreadNotifications: number;
             actionQueue?: components["schemas"]["AdminActionQueue"];
+            bookingValidity?: components["schemas"]["BookingValiditySettings"];
+            tuition?: {
+                name: string;
+                priceMinor: number;
+            }[];
         };
         AttendanceCorrectionInput: {
             /** @enum {string} */
@@ -2601,8 +2662,29 @@ export interface components {
             /** Format: date */
             date: string;
             /** @enum {string} */
-            reason: "maintenance" | "cleaning" | "repair" | "open";
+            reason: "maintenance" | "cleaning" | "repair" | "open" | "holiday" | "weather" | "event";
             venueName?: string;
+        };
+        PoolClosureInput: {
+            venueId: string;
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            reason: "maintenance" | "cleaning" | "repair" | "open" | "holiday" | "weather" | "event";
+            venueName?: string;
+            /** Format: date */
+            until?: string;
+            classes?: {
+                [key: string]: number;
+            };
+        };
+        Announcement: {
+            /** @enum {string} */
+            audience: "all" | "parent" | "coach" | "student";
+            message: string;
+            id: string;
+            /** Format: date-time */
+            publishedAt: string;
         };
     };
     responses: never;
@@ -6865,7 +6947,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PoolClosure"];
+                "application/json": components["schemas"]["PoolClosureInput"];
             };
         };
         responses: {
@@ -6876,6 +6958,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PoolClosure"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Purchase"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAnnouncements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Announcement"][];
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishAnnouncement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    audience: "all" | "parent" | "coach" | "student";
+                    message: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             /** @description Request failed */

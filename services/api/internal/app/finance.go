@@ -138,6 +138,7 @@ func (a *API) financeRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/students/{id}/purchases", a.auth(a.listPurchases))
 	m.HandleFunc("GET /api/v1/purchases", a.auth(a.listPurchases))
 	m.HandleFunc("GET /api/v1/purchases/{id}", a.auth(a.getPurchase))
+	m.HandleFunc("POST /api/v1/purchases/{id}/confirm", a.auth(a.confirmPayment))
 	m.HandleFunc("POST /api/v1/purchases/{id}/expiry", a.auth(a.assignPurchaseExpiry))
 	m.HandleFunc("POST /api/v1/purchases/{id}/payment-attempts", a.auth(a.createPaymentAttempt))
 	m.HandleFunc("POST /api/v1/payment-attempts/{id}/mock-outcome", a.auth(a.mockPaymentOutcome))
@@ -611,6 +612,10 @@ func (a *API) assignPurchaseExpiry(w http.ResponseWriter, r *http.Request, s Ses
 	financeCommit(w, r, tx, 200, x)
 }
 func (a *API) createPaymentAttempt(w http.ResponseWriter, r *http.Request, s Session) {
+	if a.cfg.OfflinePaymentsOnly {
+		fail(w, 403, "forbidden", "Only administrators confirm payments")
+		return
+	}
 	tx, ok := a.financeTx(w, r, s)
 	if !ok {
 		return
@@ -675,6 +680,10 @@ func (a *API) createPaymentAttempt(w http.ResponseWriter, r *http.Request, s Ses
 	financeCommit(w, r, tx, 201, at)
 }
 func (a *API) mockPaymentOutcome(w http.ResponseWriter, r *http.Request, s Session) {
+	if a.cfg.OfflinePaymentsOnly {
+		fail(w, 403, "forbidden", "Only administrators confirm payments")
+		return
+	}
 	tx, ok := a.financeTx(w, r, s)
 	if !ok {
 		return
@@ -873,4 +882,50 @@ func (a *API) loadStudentCredits(ctx context.Context, tx pgx.Tx, studentID strin
 		}
 	}
 	return items, nil
+}
+
+// confirmPayment records an offline payment against the reviewed purchase terms.
+func (a *API) confirmPayment(w http.ResponseWriter, r *http.Request, s Session) {
+	if !admin(w, s) {
+		return
+	}
+	var in struct {
+		Version int `json:"version"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	tx, ok := a.financeTx(w, r, s)
+	if !ok {
+		return
+	}
+	defer tx.Rollback(r.Context())
+	x, ok := checkedPurchase(w, r, s, tx, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if x.Status != "pending_payment" || int(x.Version) != in.Version || purchaseExpired(x, a.now()) {
+		fail(w, 409, "conflict", "Review the latest unpaid purchase")
+		return
+	}
+	for _, attempt := range x.Attempts {
+		if attempt.Status == "pending" {
+			fail(w, 409, "conflict", "Resolve the pending payment first")
+			return
+		}
+	}
+	err := a.fulfillPurchase(r.Context(), tx, s.User.ID, x, false)
+	if err == nil {
+		err = audit(r.Context(), tx, s.User.ID, "purchase.payment_confirmed", x.ID, map[string]any{"credits": x.Credits, "version": x.Version})
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	x, err = loadPurchase(r, tx, x.ID)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	financeCommit(w, r, tx, 200, x)
 }

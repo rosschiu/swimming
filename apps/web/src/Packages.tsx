@@ -3,7 +3,7 @@ import type { components } from './generated/api';
 import { APIError, type Student, type User } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 import PackageCatalogue, { money, PolicyTerms, type Offer } from './PackageCatalogue';
-import PurchaseHistory, { Credits } from './PurchaseHistory';
+import PurchaseHistory, { Credits, mockPayments } from './PurchaseHistory';
 type Settings = components['schemas']['CreditSettings'];
 type Purchase = components['schemas']['Purchase'];
 type CreditPackage = components['schemas']['CreditPackage'];
@@ -31,10 +31,10 @@ export default function Packages({ role, csrfToken, expired, t }: ProtectedProps
   }
   useEffect(() => { if (role === 'admin' || role === 'parent') void load(); }, [api, queue]);
   if (role !== 'admin' && role !== 'parent') return null;
-  return <section><div className="page-heading"><div><h1>{t('Packages and payments', '套票及付款')}</h1><p className="muted">{t('Simulation only. No money is charged or transferred.', '僅供模擬，不會收取或轉移任何款項。')}</p></div><button className="outline" disabled={loading} onClick={load}>{t('Reload packages', '重新載入套票')}</button></div>
+  return <section><div className="page-heading"><div><h1>{t('Packages and payments', '套票及付款')}</h1><p className="muted">{mockPayments ? t('Simulation only. No money is charged or transferred.', '僅供模擬，不會收取或轉移任何款項。') : t('Pay the school directly. An administrator confirms payment and issues credits.', '請直接向學校付款，管理員確認收款後發放堂數。')}</p></div><button className="outline" disabled={loading} onClick={load}>{t('Reload packages', '重新載入套票')}</button></div>
     {error && <section className="panel"><p role="alert">{t('Could not load packages. Please retry.', '未能載入套票，請重試。')}</p><button disabled={loading} onClick={load}>{t('Retry loading packages', '重試載入套票')}</button></section>}{!settings ? !error && <p role="status">{t('Loading packages…', '載入套票中…')}</p> : admin ? <>
       <PackageCatalogue csrfToken={csrfToken} expired={expired} t={t} offers={offers} settings={settings} reload={load} loading={loading || error}/>
-      <label htmlFor="purchase-queue">{t('Purchase queue', '購買待辦')}</label><select id="purchase-queue" value={queue} disabled={loading} onChange={e => setQueue(e.target.value)}><option value="awaiting_expiry">{t('Awaiting expiry', '等待到期日')}</option><option value="">{t('All purchases', '所有購買')}</option></select>
+      <label htmlFor="purchase-queue">{t('Purchase queue', '購買待辦')}</label><select id="purchase-queue" value={queue} disabled={loading} onChange={e => setQueue(e.target.value)}><option value="awaiting_expiry">{t('Awaiting expiry', '等待到期日')}</option><option value="pending_payment">{t('Awaiting payment','等待付款')}</option><option value="">{t('All purchases', '所有購買')}</option></select>
       <PurchaseHistory studentNames={Object.fromEntries(students.map(student => [student.id, student.name]))} items={purchases} admin csrfToken={csrfToken} expired={expired} t={t} reload={load} loading={loading || error} invalidate={() => { setPurchases([]); void load(); }}/>
     </> : null}
       {(admin || role === 'parent') && settings && <>
@@ -63,7 +63,7 @@ function ChildPackages({studentId, studentName, admin, revision, offers, setting
     event.preventDefault(); if (submitting.current || review || (!pending.current && !selected)) return;
     pending.current ??= {offerId: selected!.id, offerVersion: selected!.version, idempotencyKey: crypto.randomUUID()};
     submitting.current = true; setBusy(true); setError(''); setNotice('');
-    try {await api<Purchase>(`${base}/purchases`, {method: 'POST', headers: {'X-CSRF-Token': csrfToken}, body: JSON.stringify(pending.current)}); pending.current = null; setRetry(false); setOfferId(''); setNotice(t('Purchase created. Review its assigned terms before mock payment.', '已建立購買，請在模擬付款前檢查已指定條款。')); await load();}
+    try {await api<Purchase>(`${base}/purchases`, {method: 'POST', headers: {'X-CSRF-Token': csrfToken}, body: JSON.stringify(pending.current)}); pending.current = null; setRetry(false); setOfferId(''); setNotice(t('Purchase created. Review its assigned terms before payment.', '已建立購買，請在付款前檢查已指定條款。')); await load();}
     catch (e) {if (!isAborted(e)) {
       if (e instanceof APIError && (e.status === 403 || e.status === 404)) {invalidate(); return;}
       const uncertain = !(e instanceof APIError) || e.status >= 500;

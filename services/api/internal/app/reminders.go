@@ -32,6 +32,20 @@ func (a *API) scheduleReminders(ctx context.Context) (int, error) {
 	if err = tx.QueryRow(ctx, "SELECT reminder_hours,reminder_email FROM lesson_settings WHERE id").Scan(&hours, &email); err != nil {
 		return 0, err
 	}
+	// Reserved units still count until attendance consumes them. Deduplicate per package and guardian.
+	_, err = tx.Exec(ctx, `WITH balances AS (
+ SELECT p.student_id,p.id,sum(m.available+m.reserved) AS remaining
+ FROM credit_packages p JOIN credit_movements m ON m.package_id=p.id
+ WHERE p.expires_on IS NULL OR p.expires_on>=($1::timestamptz AT TIME ZONE 'Asia/Hong_Kong')::date
+ GROUP BY p.id)
+ INSERT INTO notifications(id,recipient_id,student_id,kind,source_id,source_version,created_at)
+ SELECT encode(sha256(uuid_send(gen_random_uuid())),'hex'),sa.user_id,b.student_id,'tuition.renew',b.id,1,$1
+ FROM balances b JOIN student_access sa ON sa.student_id=b.student_id AND sa.kind='guardian'
+ WHERE b.remaining=1 AND NOT EXISTS(SELECT FROM balances other WHERE other.student_id=b.student_id AND other.id<>b.id AND other.remaining>0)
+ ON CONFLICT DO NOTHING`, a.now())
+	if err != nil {
+		return 0, err
+	}
 	if hours == 0 {
 		return 0, tx.Commit(ctx)
 	}

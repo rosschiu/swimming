@@ -98,7 +98,7 @@ INSERT INTO bookings(id,student_id,class_id,credit_package_id,actor_id,idempoten
 	w = request(t, h, "GET", roster, nil, coach)
 	expectStatus(t, w, 200)
 	got := decodeBody[ClassRoster](t, w)
-	expected := RosterEntry{Credits: 2, Enrolled: 1, Makeups: []makeupLesson{}, BookingID: "booked-lesson", StudentID: "amy", StudentName: "Amy", Level: "Beginner", Status: "reserved"}
+	expected := RosterEntry{Remaining: 2, MakeupLeft: 2, Lessons: []*rosterLesson{{ClassID: class.ID, StartsAt: class.StartsAt, Status: "unmarked"}}, Credits: 2, Enrolled: 1, Makeups: []makeupLesson{}, BookingID: "booked-lesson", StudentID: "amy", StudentName: "Amy", Level: "Beginner", Status: "reserved"}
 	if got.ClassID != class.ID || len(got.Items) != 1 || !reflect.DeepEqual(got.Items[0], expected) {
 		t.Fatalf("wrong roster: %+v", got)
 	}

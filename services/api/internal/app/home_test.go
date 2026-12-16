@@ -65,9 +65,9 @@ SELECT 'home-request',b.id,b.class_id,$1,'{}','{}','parent',now(),1,'home-reques
 		t.Fatalf("expired package still counted: %+v", amy.Credits)
 	}
 
-	// Students see their own lessons without guardian-only credit or request details.
+	// Students see their own lessons and usable credits without guardian request details.
 	got = home("student", "student", at("2030-01-07T09:00:00+08:00"))
-	if len(got.Students) != 1 || got.Students[0].Credits != nil || got.Students[0].NextLesson == nil || got.PendingLessonChanges != 0 {
+	if len(got.Students) != 1 || got.Students[0].Credits == nil || got.Students[0].Credits.Available != 2 || len(got.Students[0].Credits.Packages) == 0 || got.BookingValidity == nil || got.Students[0].NextLesson == nil || got.PendingLessonChanges != 0 {
 		t.Fatalf("unexpected student home: %+v", got)
 	}
 

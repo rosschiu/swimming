@@ -30,7 +30,7 @@ export function bookingCreditCovers(expiresOn: string | null, lesson: ClassSessi
 
 export type PoolClosure = components['schemas']['PoolClosure'];
 export function closureReason(reason: PoolClosure['reason'], t: Translate) {
-  return { maintenance: t('Maintenance', '保養'), cleaning: t('Cleaning', '清潔'), repair: t('Repair', '維修'), open: t('Reopen', '重新開放') }[reason];
+  return { holiday: t('Public holiday','公眾假期'), weather: t('Severe weather','惡劣天氣'), event: t('Special event','特別活動'), maintenance: t('Maintenance', '保養'), cleaning: t('Cleaning', '清潔'), repair: t('Repair', '維修'), open: t('Reopen', '重新開放') }[reason];
 }
 
 export function levelCapacity(level: string | undefined, fallback: number) {

@@ -4,13 +4,13 @@ import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import LessonSettings from './LessonSettings';
 
-const defaults = { parentChangeCutoffHours: 24, attendanceOpenMinutes: 15, correctionWindowDays: 3, cancellationEmail: true, reminderHours: 24, reminderEmail: true, version: 1 };
+const defaults = { adminApprovalOnly: false, makeupLimit: 2, parentChangeCutoffHours: 24, attendanceOpenMinutes: 15, correctionWindowDays: 3, cancellationEmail: true, reminderHours: 24, reminderEmail: true, version: 1 };
 const props = { csrfToken: 'csrf-value', expired: () => false, t: (en: string) => en };
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('loads and saves all three integer settings, sends CSRF and updates the version', async () => {
+it('loads and saves lesson settings, sends CSRF and updates the version', async () => {
   const fetch = vi.fn(async (_path, options?: RequestInit) => {
     if (!options?.body) return response(defaults);
     const changed = JSON.parse(String(options.body));
@@ -45,7 +45,7 @@ it('loads and saves all three integer settings, sends CSRF and updates the versi
   expect(fetch).toHaveBeenCalledWith('/api/v1/settings/lessons', expect.objectContaining({
     method: 'PATCH',
     headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf-value' }),
-    body: JSON.stringify({ parentChangeCutoffHours: 0, attendanceOpenMinutes: 1440, correctionWindowDays: 365, reminderHours: 0, cancellationEmail: true, reminderEmail: false, version: 1 }),
+    body: JSON.stringify({ makeupLimit: 2, parentChangeCutoffHours: 0, attendanceOpenMinutes: 1440, correctionWindowDays: 365, reminderHours: 0, adminApprovalOnly: false, cancellationEmail: true, reminderEmail: false, version: 1 }),
   }));
   fireEvent.change(cutoff, { target: { value: '29' } });
   await user.click(save);

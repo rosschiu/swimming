@@ -71,49 +71,54 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	classID := r.PathValue("id")
+	if a.cancelInTx(w, r, s, tx, classID, in) {
+		a.respondClassCancellation(w, r, tx, classID)
+	}
+}
+func (a *API) cancelInTx(w http.ResponseWriter, r *http.Request, s Session, tx pgx.Tx, classID string, in schoolCancellationInput) bool {
+	ctx := r.Context()
 	request, _ := json.Marshal(map[string]any{"classId": classID, "reason": in.Reason, "version": in.Version, "expiries": in.Expiries})
 	var replayClass string
 	var same bool
-	err = tx.QueryRow(ctx, "SELECT class_id,request=$3::jsonb FROM class_cancellations WHERE actor_id=$1 AND idempotency_key=$2", s.User.ID, in.IdempotencyKey, request).Scan(&replayClass, &same)
+	err := tx.QueryRow(ctx, "SELECT class_id,request=$3::jsonb FROM class_cancellations WHERE actor_id=$1 AND idempotency_key=$2", s.User.ID, in.IdempotencyKey, request).Scan(&replayClass, &same)
 	if err == nil {
 		if replayClass != classID || !same {
 			fail(w, 409, "conflict", "Request key already used with different cancellation details")
-			return
+			return false
 		}
-		a.respondClassCancellation(w, r, tx, classID)
-		return
+		return true
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		internal(w, err)
-		return
+		return false
 	}
 	lesson, err := scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1 FOR UPDATE OF c", classID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
-		return
+		return false
 	}
 	if err != nil {
 		internal(w, err)
-		return
+		return false
 	}
 	now := a.now().UTC().Truncate(time.Microsecond)
 	switch {
 	case lesson.CancelledAt != nil:
 		fail(w, 409, "class_cancelled", "This lesson is already cancelled")
-		return
+		return false
 	case lesson.Version != in.Version:
 		fail(w, 409, "version_conflict", "The lesson changed; review the impact again")
-		return
+		return false
 	case !now.Before(lesson.StartsAt):
 		fail(w, 409, "class_started", "Started lessons are handled through attendance corrections")
-		return
+		return false
 	}
 	rows, err := tx.Query(ctx, `SELECT b.id,b.student_id,b.credit_package_id,cp.expires_on,cp.policy FROM bookings b
 		JOIN credit_packages cp ON cp.id=b.credit_package_id AND cp.student_id=b.student_id
 		WHERE b.class_id=$1 AND b.status='reserved' ORDER BY b.id FOR UPDATE OF b,cp`, classID)
 	if err != nil {
 		internal(w, err)
-		return
+		return false
 	}
 	reservations, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (cancelledReservation, error) {
 		var x cancelledReservation
@@ -122,7 +127,7 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 	})
 	if err != nil {
 		internal(w, err)
-		return
+		return false
 	}
 	today := now.In(hongKong).Format("2006-01-02")
 	missing := []string{}
@@ -138,14 +143,14 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 		respond(w, 409, map[string]any{"error": map[string]any{"code": "expiry_required",
 			"message": "Enter a new expiry, today or later, for each returned credit whose package has expired",
 			"details": map[string]any{"bookingIds": missing}}})
-		return
+		return false
 	}
 	snapshot, _ := json.Marshal(lesson)
 	restored := 0
 	for _, x := range reservations {
 		if err = a.releaseForSchoolCancellation(ctx, tx, s.User.ID, in.Reason, x, in.Expiries[x.bookingID], snapshot, now); err != nil {
 			internal(w, err)
-			return
+			return false
 		}
 		if x.expiry != nil && !now.Before(packageExpiryCutoff(*x.expiry)) {
 			restored++
@@ -157,7 +162,7 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 		WHERE status='pending' AND (target_class_id=$1 OR original_class_id=$1) RETURNING id`, classID, s.User.ID, now)
 	if err != nil {
 		internal(w, err)
-		return
+		return false
 	}
 	closedIDs, err := pgx.CollectRows(closed, pgx.RowTo[string])
 	for _, id := range closedIDs {
@@ -181,9 +186,9 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	if err != nil {
 		internal(w, err)
-		return
+		return false
 	}
-	a.respondClassCancellation(w, r, tx, classID)
+	return true
 }
 
 func validFutureDate(value, today string) bool {

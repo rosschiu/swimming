@@ -114,3 +114,17 @@ it('marks an absence after the lesson and corrects it with a reason and the curr
   expect(bodies[1]).toEqual({ status: 'present', reason: 'Arrived late, register missed', revision: 1, idempotencyKey: expect.any(String) });
   expect(bodies[2]).toEqual(bodies[1]);
 });
+
+it('shows attendance and makeup independently in the package matrix', async () => {
+  const lesson = { classId: 'c2', startsAt: opensAt, status: 'absent' };
+  const row = { ...entry, credits: 10, attended: 1, lessons: [{ ...lesson, classId: 'c1', status: 'present' }, lesson, null], makeups: [lesson] };
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ classId: 'c1', attendanceOpensAt: opensAt, items: [row] })));
+  render(<ClassRoster classId="c1" {...props}/>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByText('Attendance matrix'));
+  const matrix = within(screen.getByRole('table', { name: 'Student attendance' }));
+  expect(matrix.getByRole('button', { name: 'Amy Chan #1 · Attended' })).toBeVisible();
+  expect(matrix.getByText('Private')).toBeVisible();
+  await user.click(matrix.getByRole('button', { name: 'Amy Chan #2 · Absent · Makeup' }));
+  expect(screen.getByRole('link', { name: /Open roster/ })).toHaveAttribute('href', '/schedule/c2/roster');
+});

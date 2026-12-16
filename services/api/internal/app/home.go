@@ -9,12 +9,29 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type bookingCredit struct {
+	ID        string  `json:"id"`
+	Available int     `json:"available"`
+	ExpiresOn *string `json:"expiresOn"`
+}
+type tuitionOffer struct {
+	Name       string `json:"name"`
+	PriceMinor int    `json:"priceMinor"`
+}
 type HomeCredits struct {
-	Available  int     `json:"available"`
-	Reserved   int     `json:"reserved"`
-	NextExpiry *string `json:"nextExpiry"`
+	ActivePackages []packageBalance `json:"activePackages,omitempty"`
+	Packages       []bookingCredit  `json:"packages,omitempty"`
+	Available      int              `json:"available"`
+	Reserved       int              `json:"reserved"`
+	NextExpiry     *string          `json:"nextExpiry"`
 }
 
+type packageBalance struct {
+	Credits    int     `json:"credits"`
+	Remaining  int     `json:"remaining"`
+	MakeupLeft int     `json:"makeupLeft"`
+	ExpiresOn  *string `json:"expiresOn"`
+}
 type HomeStudent struct {
 	ID             string          `json:"id"`
 	Name           string          `json:"name"`
@@ -32,13 +49,15 @@ type HomeClass struct {
 }
 
 type Home struct {
-	Role                 string            `json:"role"`
-	Today                string            `json:"today"`
-	Students             []HomeStudent     `json:"students"`
-	Classes              []HomeClass       `json:"classes"`
-	PendingLessonChanges int               `json:"pendingLessonChanges"`
-	UnreadNotifications  int               `json:"unreadNotifications"`
-	ActionQueue          *AdminActionQueue `json:"actionQueue,omitempty"`
+	BookingValidity      *BookingValiditySettings `json:"bookingValidity,omitempty"`
+	Tuition              []tuitionOffer           `json:"tuition,omitempty"`
+	Role                 string                   `json:"role"`
+	Today                string                   `json:"today"`
+	Students             []HomeStudent            `json:"students"`
+	Classes              []HomeClass              `json:"classes"`
+	PendingLessonChanges int                      `json:"pendingLessonChanges"`
+	UnreadNotifications  int                      `json:"unreadNotifications"`
+	ActionQueue          *AdminActionQueue        `json:"actionQueue,omitempty"`
 }
 
 // homeClassLimit bounds the coach and administrator lesson lists; the full schedule remains paged elsewhere.
@@ -59,6 +78,18 @@ func (a *API) getHome(w http.ResponseWriter, r *http.Request, s Session) {
 	switch s.User.Role {
 	case "parent", "student":
 		home.Students, err = homeStudents(ctx, tx, s, now, today)
+		if err == nil && s.User.Role == "student" {
+			var validity BookingValiditySettings
+			validity, err = effectiveBookingValidity(ctx, tx)
+			home.BookingValidity = &validity
+			if err == nil {
+				var rows pgx.Rows
+				rows, err = tx.Query(ctx, "SELECT name,price_minor FROM package_offers WHERE active AND credits=10 ORDER BY price_minor,name")
+				if err == nil {
+					home.Tuition, err = pgx.CollectRows(rows, pgx.RowToStructByPos[tuitionOffer])
+				}
+			}
+		}
 		if err == nil {
 			err = tx.QueryRow(ctx, "SELECT count(*)"+notificationJoin+" WHERE "+notificationScope+" AND n.read_at IS NULL", s.User.ID, s.User.Role).Scan(&home.UnreadNotifications)
 		}
@@ -121,11 +152,10 @@ func homeStudents(ctx context.Context, tx pgx.Tx, s Session, now, today time.Tim
 			}
 			x.NextLesson = &booking
 		}
-		if s.User.Role != "parent" {
-			continue
-		}
-		if err = tx.QueryRow(ctx, "SELECT count(*) FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id WHERE b.student_id=$1 AND r.status='pending'", x.ID).Scan(&x.PendingChanges); err != nil {
-			return nil, err
+		if s.User.Role == "parent" {
+			if err = tx.QueryRow(ctx, "SELECT count(*) FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id WHERE b.student_id=$1 AND r.status='pending'", x.ID).Scan(&x.PendingChanges); err != nil {
+				return nil, err
+			}
 		}
 		// Balances are read without running expiry: a package past its Hong Kong expiry date counts as having no available credits.
 		var credits HomeCredits
@@ -135,6 +165,31 @@ func homeStudents(ctx context.Context, tx pgx.Tx, s Session, now, today time.Tim
 			FROM (SELECT cp.expires_on,sum(m.available) AS available,sum(m.reserved) AS reserved
 				FROM credit_packages cp JOIN credit_movements m ON m.package_id=cp.id WHERE cp.student_id=$1 GROUP BY cp.id) p`,
 			x.ID, today.Format("2006-01-02")).Scan(&credits.Available, &credits.Reserved, &credits.NextExpiry); err != nil {
+			return nil, err
+		}
+		if s.User.Role == "student" {
+			rows, err := tx.Query(ctx, `SELECT cp.id,sum(m.available),cp.expires_on::text
+ FROM credit_packages cp JOIN credit_movements m ON m.package_id=cp.id
+ WHERE cp.student_id=$1 AND (cp.expires_on IS NULL OR cp.expires_on >= $2::date)
+ GROUP BY cp.id HAVING sum(m.available)>0 ORDER BY cp.expires_on,cp.id`, x.ID, today.Format("2006-01-02"))
+			if err != nil {
+				return nil, err
+			}
+			credits.Packages, err = pgx.CollectRows(rows, pgx.RowToStructByPos[bookingCredit])
+			if err != nil {
+				return nil, err
+			}
+		}
+		balances, err := tx.Query(ctx, `SELECT cp.credits,sum(m.available+m.reserved),
+ greatest(0,(SELECT makeup_limit FROM lesson_settings WHERE id)-(SELECT count(*) FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id WHERE b.credit_package_id=cp.id AND r.status='approved')),cp.expires_on::text
+ FROM credit_packages cp JOIN credit_movements m ON m.package_id=cp.id WHERE cp.student_id=$1
+ AND (cp.expires_on IS NULL OR cp.expires_on >= $2::date)
+ GROUP BY cp.id HAVING sum(m.available+m.reserved)>0 ORDER BY cp.expires_on,cp.created_at`, x.ID, today.Format("2006-01-02"))
+		if err != nil {
+			return nil, err
+		}
+		credits.ActivePackages, err = pgx.CollectRows(balances, pgx.RowToStructByPos[packageBalance])
+		if err != nil {
 			return nil, err
 		}
 		x.Credits = &credits
