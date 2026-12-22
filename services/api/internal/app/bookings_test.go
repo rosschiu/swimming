@@ -193,22 +193,31 @@ func TestIntegrationClassVacancyStudentsAndMakeupSession(t *testing.T) {
 	if _, err := db.Exec(ctx, `
 INSERT INTO purchases(id,student_id,created_by,idempotency_key,request,terms,status,created_at) VALUES
   ('mk-purchase-amy','amy','parent','mk-p-amy','{}','{}','paid',now()),
-  ('mk-purchase-ben','ben','parent','mk-p-ben','{}','{}','paid',now());
+  ('mk-purchase-ben','ben','other-parent','mk-p-ben','{}','{}','paid',now());
 INSERT INTO credit_packages(id,purchase_id,student_id,credits,policy,created_at)
   SELECT 'mk-pack-amy','mk-purchase-amy','amy',2,policy,now() FROM credit_settings
   UNION ALL
   SELECT 'mk-pack-ben','mk-purchase-ben','ben',2,policy,now() FROM credit_settings;
+`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
 INSERT INTO bookings(id,student_id,class_id,credit_package_id,actor_id,idempotency_key,request,class_version,class_type_version,student_level,class_level,validity_rule,created_at) VALUES
-  ('mk-booking-ben','ben',$1,'mk-pack-ben','parent','mk-b-ben','{}',1,1,'Beginner','Beginner','lesson_end',now()),
-  ('mk-booking-amy','amy',$1,'mk-pack-amy','parent','mk-b-amy','{}',1,1,'Beginner','Beginner','lesson_end',now());
+  ('mk-booking-ben','ben',$1,'mk-pack-ben','other-parent','mk-b-ben','{}',1,1,'Beginner','Beginner','lesson_end',now()),
+  ('mk-booking-amy','amy',$1,'mk-pack-amy','parent','mk-b-amy','{}',1,1,'Beginner','Beginner','lesson_end',now())
+`, makeupClass.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
 INSERT INTO lesson_change_requests(id,booking_id,original_class_id,target_class_id,original_class,target_class,requested_by,requested_at,settings_version,idempotency_key,status,decided_by,decided_at)
-  VALUES ('mk-change-amy','mk-booking-amy',$2,$1,'{}','{}','parent',now(),1,'mk-c-amy','approved','coach',now());
-`, makeupClass.ID, originalClass.ID); err != nil {
+  VALUES ('mk-change-amy','mk-booking-amy',$1,$2,'{}','{}','parent',now(),1,'mk-c-amy','approved','coach',now())
+`, originalClass.ID, makeupClass.ID); err != nil {
 		t.Fatal(err)
 	}
 
 	coach := login(t, h, "coach@swim.test")
 	parent := login(t, h, "parent@swim.test")
+	otherParent := login(t, h, "other-parent@swim.test")
 	child := login(t, h, "student@swim.test")
 
 	type classList struct {
@@ -252,7 +261,7 @@ INSERT INTO lesson_change_requests(id,booking_id,original_class_id,target_class_
 		t.Fatalf("expected class reserved=2 on student booking, got %+v", amyBookings[0].Class)
 	}
 
-	w = request(t, h, "GET", "/api/v1/students/ben/bookings?from=2030-02-07&to=2030-02-07", nil, parent)
+	w = request(t, h, "GET", "/api/v1/students/ben/bookings?from=2030-02-07&to=2030-02-07", nil, otherParent)
 	expectStatus(t, w, 200)
 	benBookings := decodeBody[bookingList](t, w).Items
 	if len(benBookings) != 1 || benBookings[0].IsMakeup || len(benBookings[0].MakeupSessionStudents) != 0 {
