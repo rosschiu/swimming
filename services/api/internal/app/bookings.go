@@ -9,11 +9,13 @@ import (
 )
 
 type StudentBooking struct {
-	ID         string             `json:"id"`
-	StudentID  string             `json:"studentId"`
-	Status     string             `json:"status"`
-	CreatedAt  time.Time          `json:"createdAt"`
-	Attendance *BookingAttendance `json:"attendance,omitempty"`
+	ID                    string             `json:"id"`
+	StudentID             string             `json:"studentId"`
+	Status                string             `json:"status"`
+	CreatedAt             time.Time          `json:"createdAt"`
+	IsMakeup              bool               `json:"isMakeup"`
+	MakeupSessionStudents []ClassStudent     `json:"makeupSessionStudents,omitempty"`
+	Attendance            *BookingAttendance `json:"attendance,omitempty"`
 	// Cancellation keeps the lesson as reviewed when the guardian cancelled, even if the class is later edited.
 	Cancellation *BookingCancellation `json:"cancellation,omitempty"`
 	Class        ClassSession         `json:"class"`
@@ -47,6 +49,7 @@ type RosterEntry struct {
 	StudentName string             `json:"studentName"`
 	Level       string             `json:"level"`
 	Status      string             `json:"status"`
+	IsMakeup    bool               `json:"isMakeup"`
 	Attendance  *BookingAttendance `json:"attendance,omitempty"`
 }
 
@@ -55,6 +58,7 @@ type ClassRoster struct {
 	AbsenceOpensAt     time.Time     `json:"absenceOpensAt"`
 	CorrectionClosesAt time.Time     `json:"correctionClosesAt"`
 	ClassID            string        `json:"classId"`
+	Capacity           int           `json:"capacity"`
 	Items              []RosterEntry `json:"items"`
 }
 
@@ -146,18 +150,37 @@ func (a *API) listStudentBookings(w http.ResponseWriter, r *http.Request, s Sess
 		return
 	}
 	rows.Close()
+	var makeupClassIDs []string
+	seenMakeup := map[string]bool{}
 	for i := range items {
 		if items[i].Status == "cancelled" {
 			if items[i].Cancellation, err = loadBookingCancellation(ctx, tx, items[i].ID); err != nil {
 				internal(w, err)
 				return
 			}
+		} else if items[i].IsMakeup && !seenMakeup[items[i].Class.ID] {
+			seenMakeup[items[i].Class.ID] = true
+			makeupClassIDs = append(makeupClassIDs, items[i].Class.ID)
+		}
+	}
+	if len(makeupClassIDs) > 0 {
+		byClass, err := loadClassStudents(ctx, tx, makeupClassIDs, false)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		for i := range items {
+			if items[i].Status == "reserved" && items[i].IsMakeup {
+				if students := byClass[items[i].Class.ID]; len(students) > 0 {
+					items[i].MakeupSessionStudents = students
+				}
+			}
 		}
 	}
 	respond(w, 200, map[string]any{"items": items})
 }
 
-const studentBookingColumns = "b.id,b.student_id,b.status,b.created_at," + attendanceColumns + "," + classColumns
+const studentBookingColumns = "b.id,b.student_id,b.status,b.created_at," + bookingIsMakeupExpr + "," + attendanceColumns + "," + classColumns + ",(SELECT count(*) FROM bookings bk WHERE bk.class_id=c.id AND bk.status='reserved')"
 const studentBookingJoin = classJoin + "JOIN bookings b ON b.class_id=c.id LEFT JOIN booking_attendance ba ON ba.booking_id=b.id "
 
 func (a *API) getStudentBooking(w http.ResponseWriter, r *http.Request, s Session) {
@@ -190,6 +213,15 @@ func (a *API) getStudentBooking(w http.ResponseWriter, r *http.Request, s Sessio
 			internal(w, err)
 			return
 		}
+	} else if booking.Status == "reserved" && booking.IsMakeup {
+		byClass, err := loadClassStudents(ctx, tx, []string{booking.Class.ID}, false)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if students := byClass[booking.Class.ID]; len(students) > 0 {
+			booking.MakeupSessionStudents = students
+		}
 	}
 	detail.StudentBooking = booking
 	respond(w, 200, detail)
@@ -199,8 +231,9 @@ func scanStudentBooking(row pgx.Row, extra ...any) (StudentBooking, error) {
 	var booking StudentBooking
 	c := &booking.Class
 	var attendance attendanceScan
-	fields := append([]any{&booking.ID, &booking.StudentID, &booking.Status, &booking.CreatedAt}, attendance.fields()...)
+	fields := append([]any{&booking.ID, &booking.StudentID, &booking.Status, &booking.CreatedAt, &booking.IsMakeup}, attendance.fields()...)
 	fields = append(fields, c.fields()...)
+	fields = append(fields, &c.Reserved)
 	err := row.Scan(append(fields, extra...)...)
 	booking.Attendance = attendance.value()
 	return booking, err
@@ -219,8 +252,8 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 	defer tx.Rollback(ctx)
 	id := r.PathValue("id")
 	roster := ClassRoster{ClassID: id, Items: []RosterEntry{}}
-	err := tx.QueryRow(ctx, "SELECT "+attendanceOpening+",c.ends_at,c.ends_at + ls.correction_window_days * interval '1 day' FROM class_sessions c CROSS JOIN lesson_settings ls WHERE c.id=$1 AND ($2='admin' OR c.coach_id=$3)",
-		id, s.User.Role, s.User.ID).Scan(&roster.AttendanceOpensAt, &roster.AbsenceOpensAt, &roster.CorrectionClosesAt)
+	err := tx.QueryRow(ctx, "SELECT "+attendanceOpening+",c.ends_at,c.ends_at + ls.correction_window_days * interval '1 day',c.capacity FROM class_sessions c CROSS JOIN lesson_settings ls WHERE c.id=$1 AND ($2='admin' OR c.coach_id=$3)",
+		id, s.User.Role, s.User.ID).Scan(&roster.AttendanceOpensAt, &roster.AbsenceOpensAt, &roster.CorrectionClosesAt, &roster.Capacity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
 		return
@@ -229,7 +262,7 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 		internal(w, err)
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT b.id,b.student_id,st.name,st.level,b.status,`+attendanceColumns+`,marker.name,
+	rows, err := tx.Query(ctx, `SELECT b.id,b.student_id,st.name,st.level,b.status,`+bookingIsMakeupExpr+`,`+attendanceColumns+`,marker.name,
 		CASE WHEN marker.id IS NOT NULL THEN `+attendanceAuditExists+` ELSE false END,
         cp.credits,(SELECT coalesce(sum(available+reserved),0) FROM credit_movements WHERE package_id=cp.id),
  greatest(0,(SELECT makeup_limit FROM lesson_settings WHERE id)-(SELECT count(*) FROM lesson_change_requests r JOIN bookings x ON x.id=r.booking_id WHERE x.credit_package_id=cp.id AND r.status='approved')),summary.enrolled,summary.attended,summary.makeups,summary.lessons
@@ -261,7 +294,7 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 		var attendance attendanceScan
 		var recordedBy *string
 		var hasAudit bool
-		fields := append([]any{&entry.BookingID, &entry.StudentID, &entry.StudentName, &entry.Level, &entry.Status}, attendance.fields()...)
+		fields := append([]any{&entry.BookingID, &entry.StudentID, &entry.StudentName, &entry.Level, &entry.Status, &entry.IsMakeup}, attendance.fields()...)
 		if err = rows.Scan(append(fields, &recordedBy, &hasAudit, &entry.Credits, &entry.Remaining, &entry.MakeupLeft, &entry.Enrolled, &entry.Attended, &entry.Makeups, &entry.Lessons)...); err != nil {
 			internal(w, err)
 			return

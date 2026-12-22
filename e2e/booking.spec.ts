@@ -78,6 +78,7 @@ test('paid credits reserve a guardian lesson and an administrator override, visi
     const response = await created;
     expect(response.status()).toBe(201);
     await expect(page.getByText('Lesson booked. One place and one credit are reserved.')).toBeVisible();
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Booked lessons' }).getByText(className, { exact: true })).toBeVisible();
     return (await response.json()).id as string;
   }
@@ -132,6 +133,7 @@ test('paid credits reserve a guardian lesson and an administrator override, visi
   expect(await credit()).toMatchObject({ available: 0, reserved: 2 });
 
   async function openList(day: string) {
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Change dates' }).or(page.getByLabel('Bookings from date'))).toBeVisible(); if (await page.getByRole('button', { name: 'Change dates' }).isVisible()) await page.getByRole('button', { name: 'Change dates' }).click();
     await page.getByLabel('Bookings from date').fill(day);
     await page.getByLabel('Bookings to date').fill(day);
@@ -150,6 +152,7 @@ test('paid credits reserve a guardian lesson and an administrator override, visi
 
   await switchRole('coach');
   await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('From date', { exact: true }).fill(date);
   await page.getByLabel('To date', { exact: true }).fill(date);
   await page.getByRole('button', { name: 'Apply filters' }).click();
@@ -307,6 +310,7 @@ test('school validity controls an overnight reservation and preserves it after t
     await review();
     await parent.getByRole('button', { name: 'Confirm booking' }).click();
     const list = parent.getByRole('region', { name: 'Booked lessons' });
+    await list.getByRole('button', { name: 'List', exact: true }).click();
     await expect(list.getByText(kind.name, { exact: true })).toBeVisible();
     const booked = async () => (await (await parent.request.get('/api/v1/students/amy/bookings?from=' + expiryDay + '&to=' + nextDay)).json())
       .items.find((item: { class: { id: string } }) => item.class.id === lesson.id);

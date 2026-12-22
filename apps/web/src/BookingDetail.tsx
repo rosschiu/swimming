@@ -4,6 +4,7 @@ import { APIError } from './api';
 import type { components } from './generated/api';
 import { routePath, type Route } from './navigation';
 import { classLabel } from './scheduling';
+import { MakeupSessionPanel } from './StudentBookings';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 type Booking = components['schemas']['StudentBookingDetail'];
@@ -38,8 +39,11 @@ export default function BookingDetail({ studentId, bookingId, expired, t, follow
         <h2>{result.studentName}</h2>
         <p>{classLabel(result.class)}</p>
         <p className="muted">{t('Times shown in Hong Kong time.', '時間以香港時間顯示。')}</p>
-        <p>{t('Booking status', '預約狀態')} <span className="tag">{t('Reserved', '已預約')}</span></p>
+        <p>{t('Booking status', '預約狀態')} <span className="tag">{t('Reserved', '已預約')}</span> <span className={`tag ${result.isMakeup ? 'tag-makeup' : 'tag-regular'}`}>{result.isMakeup ? t('Make-up class', '補堂') : t('Regular class', '原班')}</span></p>
         <p>{t('Attendance', '出席記錄')} <span className="tag">{attendanceSummary(result.attendance, t)}</span></p>
+        {result.isMakeup && (result.makeupSessionStudents?.length ?? 0) > 0 && (
+          <MakeupSessionPanel booking={result} currentStudentId={studentId} follow={follow} t={t}/>
+        )}
         <a className="text-button" href={routePath(profile)} onClick={event => follow(event, profile)}>{t('Open student profile', '開啟學員資料')}</a>
       </>}
   </section>;

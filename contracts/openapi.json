@@ -2374,6 +2374,11 @@
                       "type": "string",
                       "format": "date-time",
                       "description": "Lesson end plus the configured correction window; corrections are accepted until and including this instant."
+                    },
+                    "capacity": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     }
                   },
                   "required": [
@@ -7706,6 +7711,13 @@
           "reserved": {
             "type": "integer",
             "minimum": 0
+          },
+          "students": {
+            "type": "array",
+            "description": "Reserved students in this class session (returned to coaches and administrators only).",
+            "items": {
+              "$ref": "#/components/schemas/ClassStudent"
+            }
           }
         },
         "required": [
@@ -8085,6 +8097,17 @@
           },
           "attendance": {
             "$ref": "#/components/schemas/Attendance"
+          },
+          "isMakeup": {
+            "type": "boolean",
+            "description": "True when this booking was moved into this session via an approved make-up/lesson-change request."
+          },
+          "makeupSessionStudents": {
+            "type": "array",
+            "description": "Reserved students attending this make-up session (returned when status is reserved and isMakeup is true).",
+            "items": {
+              "$ref": "#/components/schemas/ClassStudent"
+            }
           }
         },
         "required": [
@@ -8125,6 +8148,17 @@
           },
           "cancellation": {
             "$ref": "#/components/schemas/BookingCancellation"
+          },
+          "isMakeup": {
+            "type": "boolean",
+            "description": "True when this booking was moved into this session via an approved make-up/lesson-change request."
+          },
+          "makeupSessionStudents": {
+            "type": "array",
+            "description": "Reserved students attending this make-up session (returned when status is reserved and isMakeup is true).",
+            "items": {
+              "$ref": "#/components/schemas/ClassStudent"
+            }
           }
         },
         "required": [
@@ -8235,6 +8269,10 @@
           "makeupLeft": {
             "type": "integer",
             "minimum": 0
+          },
+          "isMakeup": {
+            "type": "boolean",
+            "description": "True when this student joined this class as a make-up session."
           }
         },
         "required": [
@@ -11651,6 +11689,38 @@
           "message",
           "id",
           "publishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ClassStudent": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "isMakeup": {
+            "type": "boolean"
+          },
+          "attendanceStatus": {
+            "type": "string",
+            "enum": [
+              "present",
+              "absent",
+              "ill"
+            ]
+          }
+        },
+        "required": [
+          "bookingId",
+          "studentId",
+          "studentName",
+          "isMakeup"
         ],
         "additionalProperties": false
       }

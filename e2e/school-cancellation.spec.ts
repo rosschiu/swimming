@@ -41,6 +41,7 @@ test('an administrator cancels a lesson for the school; families get their credi
 
   await switchRole('admin');
   await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('From date', { exact: true }).fill(date);
   await page.getByLabel('To date', { exact: true }).fill(date);
   await page.getByRole('button', { name: 'Apply filters' }).click();

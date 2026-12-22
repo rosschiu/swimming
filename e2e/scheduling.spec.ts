@@ -85,6 +85,7 @@ test('administrator creates a weekly schedule shared with coach and family catal
   await page.getByRole('button', { name: 'Create weekly series', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'New weekly series', exact: true })).toHaveCount(0);
   async function filterSchedule() {
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('From date', { exact: true }).fill(date);
     await page.getByLabel('To date', { exact: true }).fill(endDate);
     await page.getByLabel('Filter venue', { exact: true }).selectOption({ label: pool });

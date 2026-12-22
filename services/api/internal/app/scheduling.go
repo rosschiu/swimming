@@ -40,6 +40,14 @@ type ClassInput struct {
 	EndsAt      time.Time `json:"endsAt"`
 	Capacity    int       `json:"capacity"`
 }
+type ClassStudent struct {
+	BookingID        string  `json:"bookingId"`
+	StudentID        string  `json:"studentId"`
+	StudentName      string  `json:"studentName"`
+	IsMakeup         bool    `json:"isMakeup"`
+	AttendanceStatus *string `json:"attendanceStatus,omitempty"`
+}
+
 type ClassSession struct {
 	Reserved *int   `json:"reserved,omitempty"`
 	ID       string `json:"id"`
@@ -53,7 +61,8 @@ type ClassSession struct {
 	Version          int     `json:"version"`
 	ClassTypeVersion int     `json:"classTypeVersion"`
 	// CancelledAt is set when the school cancels this occurrence; its bookings are cancelled with it.
-	CancelledAt *time.Time `json:"cancelledAt,omitempty"`
+	CancelledAt *time.Time     `json:"cancelledAt,omitempty"`
+	Students    []ClassStudent `json:"students,omitempty"`
 }
 
 // fields pairs with classColumns so every hand-written scan stays in step with the column list.
@@ -467,8 +476,41 @@ func (a *API) updateClassType(w http.ResponseWriter, r *http.Request, s Session)
 	respond(w, 200, x)
 }
 
+const bookingIsMakeupExpr = "EXISTS (SELECT 1 FROM lesson_change_requests lcr WHERE lcr.booking_id=b.id AND lcr.target_class_id=b.class_id AND lcr.status='approved')"
 const classColumns = "c.id,c.venue_id,c.class_type_id,c.coach_id,c.starts_at,c.ends_at,c.capacity,v.name,v.region,t.name,t.level,u.name,c.series_id,c.version,t.version,c.cancelled_at"
 const classJoin = " FROM class_sessions c JOIN venues v ON v.id=c.venue_id JOIN class_types t ON t.id=c.class_type_id JOIN users u ON u.id=c.coach_id "
+
+type rowQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func loadClassStudents(ctx context.Context, q rowQuerier, classIDs []string, includeAttendance bool) (map[string][]ClassStudent, error) {
+	byClass := map[string][]ClassStudent{}
+	if len(classIDs) == 0 {
+		return byClass, nil
+	}
+	rows, err := q.Query(ctx, `SELECT b.class_id,b.id,b.student_id,st.name,`+bookingIsMakeupExpr+`,ba.status
+		FROM bookings b JOIN students st ON st.id=b.student_id
+		LEFT JOIN booking_attendance ba ON ba.booking_id=b.id
+		WHERE b.class_id=ANY($1) AND b.status='reserved'
+		ORDER BY `+bookingIsMakeupExpr+`,st.name,st.id,b.id`, classIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var classID string
+		var student ClassStudent
+		if err = rows.Scan(&classID, &student.BookingID, &student.StudentID, &student.StudentName, &student.IsMakeup, &student.AttendanceStatus); err != nil {
+			return nil, err
+		}
+		if !includeAttendance {
+			student.AttendanceStatus = nil
+		}
+		byClass[classID] = append(byClass[classID], student)
+	}
+	return byClass, rows.Err()
+}
 
 func scanClass(row pgx.Row) (ClassSession, error) {
 	var x ClassSession
@@ -502,6 +544,23 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 		internal(w, err)
 		return
 	}
+	rows.Close()
+	if (s.User.Role == "admin" || s.User.Role == "coach") && len(items) > 0 {
+		ids := make([]string, len(items))
+		for i, item := range items {
+			ids[i] = item.ID
+		}
+		byClass, err := loadClassStudents(r.Context(), a.db, ids, true)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		for i := range items {
+			if students := byClass[items[i].ID]; len(students) > 0 {
+				items[i].Students = students
+			}
+		}
+	}
 	rows, err = a.db.Query(r.Context(), `SELECT v.name,p.venue_id,to_char(p.closed_on,'YYYY-MM-DD'),p.reason
  FROM pool_closures p JOIN venues v ON v.id=p.venue_id
  WHERE p.closed_on >= $1::date AND p.closed_on < $2::date AND ($3='' OR p.venue_id=$3) AND ($4='' OR v.region=$4)
@@ -518,7 +577,8 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 	respond(w, 200, map[string]any{"items": items, "closures": closures})
 }
 func (a *API) getClass(w http.ResponseWriter, r *http.Request, s Session) {
-	x, err := scanClass(a.db.QueryRow(r.Context(), "SELECT "+classColumns+classJoin+" WHERE c.id=$1 AND ($2<>'coach' OR c.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID))
+	var x ClassSession
+	err := a.db.QueryRow(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.id=$1 AND ($2<>'coach' OR c.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID).Scan(append(x.fields(), &x.Reserved)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
 		return
@@ -526,6 +586,16 @@ func (a *API) getClass(w http.ResponseWriter, r *http.Request, s Session) {
 	if err != nil {
 		internal(w, err)
 		return
+	}
+	if s.User.Role == "admin" || s.User.Role == "coach" {
+		byClass, err := loadClassStudents(r.Context(), a.db, []string{x.ID}, true)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if students := byClass[x.ID]; len(students) > 0 {
+			x.Students = students
+		}
 	}
 	respond(w, 200, x)
 }

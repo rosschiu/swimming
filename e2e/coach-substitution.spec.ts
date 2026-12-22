@@ -46,6 +46,7 @@ test('an administrator substitutes a coach; the roster moves and families and bo
 
   await switchRole('admin');
   await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('From date', { exact: true }).fill(date);
   await page.getByLabel('To date', { exact: true }).fill(date);
   await page.getByRole('button', { name: 'Apply filters' }).click();

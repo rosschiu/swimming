@@ -50,6 +50,7 @@ test('administrator reviews both ends of a pending move without changing either 
       return execFileSync('psql', [process.env.DATABASE_URL!, '-XqtA', '-v', 'ON_ERROR_STOP=1'], { input: sql, encoding: 'utf8' });
     }
     await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('From date', { exact: true }).fill(date);
     await page.getByLabel('To date', { exact: true }).fill(date);
     await page.getByRole('button', { name: 'Apply filters' }).click();
@@ -95,6 +96,7 @@ test('administrator reviews both ends of a pending move without changing either 
       if (role !== 'parent') { await parent.getByRole('button', { name: 'Sign out' }).click(); await login(parent, role); }
       expect((await parent.request.get(readPath(original.id))).status()).toBe(403);
       await parent.getByRole('link', { name: 'Schedule', exact: true }).click();
+      await parent.getByRole('button', { name: 'Filters', exact: true }).click();
       await parent.getByLabel('From date', { exact: true }).fill(date);
       await parent.getByLabel('To date', { exact: true }).fill(date);
       await parent.getByRole('button', { name: 'Apply filters' }).click();
@@ -129,6 +131,7 @@ test('administrator reviews both ends of a pending move without changing either 
     }).trim();
     const marked = await page.request.put('/api/v1/classes/' + target.id + '/roster/' + booking.id + '/attendance', { headers: adminHeaders });
     expect(marked.status()).toBe(200);
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('From date', { exact: true }).fill(past);
     await page.getByLabel('To date', { exact: true }).fill(past);
     await page.getByLabel('Filter venue').selectOption(venue.id);

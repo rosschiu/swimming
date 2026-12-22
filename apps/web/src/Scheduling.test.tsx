@@ -42,7 +42,9 @@ it('renders Hong Kong dates independently of local timezone', () => {
 });
 
 it.each(['parent', 'student'] as const)('shows %s a catalogue without roster or administration controls', async role => {
-  mockAPI(); render(<Schedule role={role} csrfToken="csrf" expired={() => false} t={t}/>);
+  mockAPI(); const user = userEvent.setup();
+  render(<Schedule role={role} csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   expect(await screen.findByRole('heading', { name: 'Youth beginners' })).toBeVisible();
   expect(screen.getByText('This is the school’s class catalogue, not your bookings.')).toBeVisible();
   expect(screen.queryByRole('button', { name: /View roster/ })).not.toBeInTheDocument();
@@ -51,7 +53,9 @@ it.each(['parent', 'student'] as const)('shows %s a catalogue without roster or 
 });
 
 it('uses backend-scoped coach schedule without exposing coach switching', async () => {
-  const api = mockAPI(); render(<Schedule role="coach" csrfToken="csrf" expired={() => false} t={t}/>);
+  const api = mockAPI(); const user = userEvent.setup();
+  render(<Schedule role="coach" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   await screen.findByRole('heading', { name: 'Youth beginners' });
   expect(screen.getByRole('heading', { name: 'Your teaching schedule' })).toBeVisible();
   expect(screen.queryByLabelText('Filter coach')).not.toBeInTheDocument();
@@ -61,6 +65,7 @@ it('uses backend-scoped coach schedule without exposing coach switching', async 
 it('preserves class edits on conflict and sends Hong Kong timestamps with the original version', async () => {
   const api = mockAPI(409); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   await user.click(await screen.findByRole('button', { name: 'Edit class Youth beginners 2026-11-18 09:00' }));
   await user.clear(screen.getByLabelText('Capacity'));
   await user.type(screen.getByLabelText('Capacity'), '8');
@@ -73,6 +78,7 @@ it('preserves class edits on conflict and sends Hong Kong timestamps with the or
 it('creates a bounded weekly series from explicit dates and weekday', async () => {
   const api = mockAPI(); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   await screen.findByRole('heading', { name: 'Youth beginners' });
   await user.click(screen.getByRole('button', { name: 'Add weekly series' }));
   await user.selectOptions(screen.getByLabelText('Class venue'), 'v1');
@@ -111,7 +117,9 @@ it('explains travel-time conflicts without discarding the proposed setting', asy
 it('rejects an overly wide filter without requesting classes', async () => {
   const api = mockAPI(); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   await screen.findByRole('heading', { name: 'Youth beginners' });
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
   await user.clear(screen.getByLabelText('From date')); await user.type(screen.getByLabelText('From date'), '2026-01-01');
   await user.clear(screen.getByLabelText('To date')); await user.type(screen.getByLabelText('To date'), '2026-12-31');
   const requestsBefore = api.mock.calls.length;
@@ -126,6 +134,7 @@ it('preserves a cross-midnight class end date during editing', async () => {
   const api = vi.fn(async (path: string, options?: RequestInit) => path.includes('/classes?') ? response({ items: [night] }) : base(path, options));
   vi.stubGlobal('fetch', api); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   expect(await screen.findByText('23:00–2026-11-19 01:00')).toBeVisible();
   await user.click(await screen.findByRole('button', { name: 'Edit class Youth beginners 2026-11-18 23:00' }));
   expect(screen.getByLabelText('Class end date')).toHaveValue('2026-11-19');
@@ -138,7 +147,9 @@ it('clears old schedule results when a filter reload fails', async () => {
   const base = mockAPI();
   vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => failed && path.includes('/classes?') ? response({}, 500) : base(path, options)));
   const user = userEvent.setup(); render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   await screen.findByRole('heading', { name: 'Youth beginners' });
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
   failed = true;
   await user.click(screen.getByRole('button', { name: 'Apply filters' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the schedule');
@@ -152,6 +163,8 @@ it('offers all 20 venues and 10 coaches and submits the selected date and catalo
   const api = vi.fn(async (path: string) => response({ items: path.endsWith('/venues') ? venues : path.includes('/users') ? coaches : path.endsWith('/class-types') ? [classType] : path.includes('/classes?') ? week : [] }));
   vi.stubGlobal('fetch', api); const user = userEvent.setup();
   render(<Schedule role="admin" csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
+  await user.click(screen.getByRole('button', { name: 'Filters' }));
   await within(screen.getByLabelText('Filter venue')).findByRole('option', { name: 'Pool 19' });
   await screen.findByRole('heading', { name: 'Weekly class 49' });
   expect(screen.getAllByRole('heading', { name: /Weekly class \d/ })).toHaveLength(50);
@@ -173,10 +186,11 @@ it.each(['admin', 'coach'] as const)('opens the live roster for the %s and clear
     attendanceOpensAt: session.startsAt,
     items: [{ bookingId: 'b1', studentId: 'amy', studentName: 'Amy Chan', level: 'Beginner', status: 'reserved' }],
   }));
+  const user = userEvent.setup();
   render(<Schedule role={role} csrfToken="csrf" expired={() => false} t={t}/>);
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   const toggle = await screen.findByRole('button', { name: /View roster Youth beginners/ });
   expect(api.mock.calls.some(([path]) => path.endsWith('/roster'))).toBe(false);
-  const user = userEvent.setup();
   await user.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(await screen.findByText('Amy Chan')).toBeVisible();
@@ -213,10 +227,11 @@ it('reserves a matching vacancy with a prepaid credit and refreshes tuition and 
   const user=userEvent.setup();
   render(<Schedule role="student" csrfToken="csrf" expired={()=>false} t={t}/>);
   await screen.findByText('Amy · Beginner');
+  await user.click(screen.getByRole('button', { name: 'List' }));
   expect(screen.getByText('Different level')).toBeVisible();
   await user.click(screen.getByText('Next tuition · 10 lessons'));
   expect(screen.getByText('Term · HK$ 1500.00')).toBeVisible();
-  const dialog = document.querySelector('dialog')!;
+  const dialog = document.querySelector('dialog.booking-review') as HTMLDialogElement;
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; };
   await user.click(screen.getByRole('button',{name:/Reserve Youth/}));
