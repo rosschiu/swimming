@@ -89,6 +89,10 @@ test('guardian and coach land on a phone home with the next lesson, credits and 
   await signOut(page);
 
   await signIn(page, 'coach');
+  await expect(page).toHaveURL(/\/schedule$/);
+  await expect(tabs(page).getByRole('link').first()).toHaveText('Schedule');
+  await expect(tabs(page).getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
+  await tabs(page).getByRole('link', { name: 'Today' }).click();
   await expect(tabs(page).getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
   const lessons = page.getByRole('region', { name: 'Your lessons' });
   const roster = lessons.getByRole('link').first();

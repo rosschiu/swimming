@@ -62,7 +62,10 @@ export default function Navigation({ role, name, roleLabel, unread, view, compac
     <nav aria-label={t('Main navigation', '主選單')}>{all.map(item => link(item, 'nav-item'))}</nav>
     <p className="sidebar-note">{t('Only records you are authorised to access appear here.', '這裡只顯示你獲授權查看的資料。')}</p></aside>;
 
-  const tabs = all.filter(item => item.tab);
+  const coachTabOrder: View[] = ['schedule', 'lesson-changes', 'notifications', 'home'];
+  const tabs = role === 'coach'
+    ? coachTabOrder.map(target => all.find(item => item.view === target)).filter((item): item is Item => Boolean(item))
+    : all.filter(item => item.tab);
   const rest = all.filter(item => !item.tab);
   const moreActive = rest.some(item => item.view === view);
   return <>

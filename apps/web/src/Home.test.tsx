@@ -57,6 +57,7 @@ it('shows students their balance and reservation link without purchase access', 
 });
 
 it('gives a coach their lessons by day with roster links and the request queue', async () => {
+  window.history.replaceState(null, '', '/home');
   const later = { ...lesson, id: 'c2', startsAt: '2030-01-08T09:00:00Z', endsAt: '2030-01-08T10:00:00Z', classTypeName: 'Swim Squad' };
   mockAPI('coach', () => response({ role: 'coach', today: '2030-01-07', students: [], pendingLessonChanges: 2, unreadNotifications: 0,
     classes: [{ class: lesson, booked: 4, unmarked: 4 }, { class: later, booked: 1, unmarked: 1 }] }));
@@ -66,6 +67,18 @@ it('gives a coach their lessons by day with roster links and the request queue',
   expect(within(lessons).getByText('Tue, 8 Jan 2030')).toBeVisible();
   expect(within(lessons).getByRole('link', { name: /17:00–18:00.*Water Confidence.*4 booked/ })).toHaveAttribute('href', '/schedule/c1/roster');
   expect(screen.getByRole('link', { name: /2 lesson change requests need your decision/ })).toHaveAttribute('href', '/lesson-changes?status=pending');
+});
+
+it('starts a coach on Schedule with bottom tabs ordered Schedule, Requests, Inbox, Today', async () => {
+  phone(true);
+  mockAPI('coach', () => response({ role: 'coach', today: '2030-01-07', students: [], classes: [], pendingLessonChanges: 0, unreadNotifications: 0 }));
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Your teaching schedule' })).toBeVisible();
+  expect(window.location.pathname).toBe('/schedule');
+  const tabs = screen.getByRole('navigation', { name: 'Main navigation' });
+  await within(tabs).findByLabelText('2 unread');
+  expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Schedule', 'Requests', 'Inbox2', 'Today']);
+  expect(within(tabs).getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
 });
 
 it('retries a failed home summary in Traditional Chinese', async () => {

@@ -119,6 +119,12 @@ export default function App() {
     catch (e) { if (relevant() && !expired(e)) setLoadError(true); }
     finally { if (relevant()) setLoading(false); }
   }
+  useEffect(() => {
+    if (session?.user.role === 'coach' && !accessLink && !forgot && window.location.pathname === '/') {
+      window.history.replaceState(null, '', '/schedule');
+      setRoute({ view: 'schedule' });
+    }
+  }, [session?.user.role, accessLink, forgot, route.view]);
   useEffect(() => { if (session && !accessLink && !forgot && canView(route, session.user.role) && (view === 'accounts' || route.view === 'students' && !route.studentId)) void loadStudents(); }, [session, route, accessLink, forgot]);
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); clearSession(); setBusy(true);
