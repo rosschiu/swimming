@@ -163,3 +163,57 @@ body:has(.coach-week dialog[open]) { overflow:hidden }
 .package-balance {display:grid; gap:.4rem; padding:.85rem 1rem; margin:.7rem 0; border-radius:14px; background:#e8f6f4; color:#13535a}
 .package-balance progress {width:100%; height:.65rem; accent-color:#087f80}
 .package-balance span {font-size:.9rem}
+
+/* Weekly calendar enhancements, vacancy/make-up tags & interactive attendance matrix */
+.week-tabs button { padding:6px 4px; font-size:13px; min-width:0 }
+.coach-week > table td button { position:relative }
+.coach-week > table td button.has-makeup { box-shadow:inset 0 0 0 2px #7c3aed }
+.coach-week > table td button.selected-tile { box-shadow:inset 0 0 0 2px #145f5b }
+.tile-makeup-dot { position:absolute; top:2px; right:3px; font-style:normal; font-size:9px; font-weight:700; line-height:1; padding:1px 3px; border-radius:4px; background:#7c3aed; color:#fff }
+.session-dialog-tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px }
+.session-quick-students { margin:10px 0 12px; padding:10px; border-radius:12px; background:#f4f8f7 }
+.session-quick-students > strong { display:block; margin-bottom:6px; font-size:13px; color:#145f5b }
+.student-chip-row { display:flex; flex-wrap:wrap; gap:6px }
+.student-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; background:#fff; border:1px solid #d7e4e1; font-size:13px }
+.roster-meta { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 0 }
+.roster-student-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0 }
+.roster-student-link { color:#0e5f5a; font-weight:700; text-decoration:underline; text-underline-offset:2px }
+.tag-regular { background:#e6f4f1; color:#115e59 }
+.tag-makeup { background:#f3e8ff; color:#6b21a8 }
+.tag-vacancy-open { background:#cdf1e0; color:#0e5945 }
+.tag-vacancy-low { background:#ffebbb; color:#804907 }
+.tag-vacancy-full { background:#e4e8eb; color:#4c5c65 }
+.booking-row-body { flex:1; min-width:0 }
+.makeup-session-panel { background:#faf5ff; border:1px solid #e9d5ff }
+.week-detail-bar { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap }
+.week-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin:10px 0 }
+.week-stat { padding:8px 10px; border-radius:10px; background:#fff; border:1px solid #e5eef0; display:grid; gap:2px }
+.week-stat strong { font-size:16px; color:#134e4a }
+.week-stat span { font-size:12px; color:#476862 }
+
+.weekly-attendance-matrix .matrix-toolbar { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:10px }
+.weekly-attendance-matrix .matrix-actions { display:flex; flex-wrap:wrap; gap:8px }
+.weekly-attendance-matrix .matrix-summary { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px }
+.matrix-pill-present { background:#cdf1e0; color:#0e5945 }
+.matrix-pill-absent { background:#ffe1df; color:#92281f }
+.matrix-pill-ill { background:#ffebbb; color:#804907 }
+.matrix-pill-open { background:#edf1f3; color:#354953 }
+.matrix-table-wrap { overflow-x:auto }
+.matrix-table { width:100%; border-collapse:collapse; font-size:13px }
+.matrix-table th, .matrix-table td { border:1px solid #dfe9e7; padding:8px; vertical-align:top; text-align:center }
+.matrix-student-col { position:sticky; left:0; background:#f8fbfa; text-align:left; min-width:130px; z-index:1 }
+.matrix-col-head { display:grid; gap:3px; justify-items:center; min-width:140px }
+.matrix-col-tools { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:4px }
+.matrix-mini-btn { padding:3px 7px; font-size:11px; min-height:28px; border-radius:6px; background:#edf5f3; color:#145f5b; border:1px solid #c7ddd9 }
+.matrix-roster-btn { font-size:12px; padding:2px 6px }
+.matrix-empty-cell { color:#9fb2ae; vertical-align:middle }
+.matrix-cell-inner { display:grid; gap:5px; justify-items:center }
+.matrix-kind-tag { font-size:11px }
+.matrix-tri-group { display:inline-flex; gap:3px }
+.matrix-mark-btn { min-width:34px; min-height:34px; padding:0; border-radius:8px; border:1px solid #cbd9d6; background:#fff; color:#334e4a; font-size:15px; font-weight:700 }
+.matrix-mark-tick.active { background:#10b981; border-color:#059669; color:#fff }
+.matrix-mark-cross.active { background:#ef4444; border-color:#dc2626; color:#fff }
+.matrix-mark-open.active { background:#475569; border-color:#334155; color:#fff }
+.matrix-select { font-size:12px; padding:4px 6px; min-height:32px; border-radius:6px; border:1px solid #cbd9d6; background:#fff; max-width:130px }
+.matrix-saved-badge { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; font-weight:700 }
+

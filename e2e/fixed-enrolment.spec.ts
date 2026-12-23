@@ -90,6 +90,7 @@ test('guardian reserves two selected weeks with purchased credits and leaves the
   const studentHeaders = await switchRole('student');
   expect((await page.request.post(path, { headers: studentHeaders, data: payload })).status()).toBe(403);
   await page.goto('/students/amy');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Change dates' }).or(page.getByLabel('Bookings from date'))).toBeVisible(); if (await page.getByRole('button', { name: 'Change dates' }).isVisible()) await page.getByRole('button', { name: 'Change dates' }).click();
   await page.getByLabel('Bookings from date').fill(day(0));
   await page.getByLabel('Bookings to date').fill(day(2));
@@ -102,6 +103,7 @@ test('guardian reserves two selected weeks with purchased credits and leaves the
 
   await switchRole('coach');
   await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('From date', { exact: true }).fill(day(0));
   await page.getByLabel('To date', { exact: true }).fill(day(2));
   await page.getByRole('button', { name: 'Apply filters' }).click();

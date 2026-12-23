@@ -63,6 +63,7 @@ test('coach records attendance once and administrator, guardian and student see 
 
   async function openRoster() {
     await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('From date', { exact: true }).fill(pastDate);
     await page.getByLabel('To date', { exact: true }).fill(pastDate);
     await page.getByRole('button', { name: 'Apply filters' }).click();
@@ -166,6 +167,7 @@ test('coach records attendance once and administrator, guardian and student see 
   for (const role of ['parent', 'student']) {
     await switchRole(role);
     await page.goto('/students/amy');
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Change dates' }).or(page.getByLabel('Bookings from date'))).toBeVisible(); if (await page.getByRole('button', { name: 'Change dates' }).isVisible()) await page.getByRole('button', { name: 'Change dates' }).click();
     await page.getByLabel('Bookings from date').fill(pastDate);
     await page.getByLabel('Bookings to date').fill(pastDate);

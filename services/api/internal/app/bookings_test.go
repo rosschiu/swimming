@@ -173,3 +173,98 @@ INSERT INTO credit_movements(id,package_id,source,available,reserved,consumed,ex
 	expectStatus(t, request(t, h, "GET", lessons+date, nil, parent), 404)
 	expectStatus(t, request(t, h, "GET", lessons+date, nil, child), 200)
 }
+
+func TestIntegrationClassVacancyStudentsAndMakeupSession(t *testing.T) {
+	db := testDB(t)
+	h := testHandler(db)
+	ctx := context.Background()
+	f := prepareScheduling(t, h)
+	orig := f.input(f.venue.ID, "2030-02-05", "16:30", "17:15")
+	orig.Capacity = 3
+	w := request(t, h, "POST", "/api/v1/classes", orig, f.admin)
+	expectStatus(t, w, 201)
+	originalClass := decodeBody[ClassSession](t, w)
+	target := f.input(f.venue.ID, "2030-02-07", "16:30", "17:15")
+	target.Capacity = 3
+	w = request(t, h, "POST", "/api/v1/classes", target, f.admin)
+	expectStatus(t, w, 201)
+	makeupClass := decodeBody[ClassSession](t, w)
+
+	if _, err := db.Exec(ctx, `
+INSERT INTO purchases(id,student_id,created_by,idempotency_key,request,terms,status,created_at) VALUES
+  ('mk-purchase-amy','amy','parent','mk-p-amy','{}','{}','paid',now()),
+  ('mk-purchase-ben','ben','other-parent','mk-p-ben','{}','{}','paid',now());
+INSERT INTO credit_packages(id,purchase_id,student_id,credits,policy,created_at)
+  SELECT 'mk-pack-amy','mk-purchase-amy','amy',2,policy,now() FROM credit_settings
+  UNION ALL
+  SELECT 'mk-pack-ben','mk-purchase-ben','ben',2,policy,now() FROM credit_settings;
+`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+INSERT INTO bookings(id,student_id,class_id,credit_package_id,actor_id,idempotency_key,request,class_version,class_type_version,student_level,class_level,validity_rule,created_at) VALUES
+  ('mk-booking-ben','ben',$1,'mk-pack-ben','other-parent','mk-b-ben','{}',1,1,'Beginner','Beginner','lesson_end',now()),
+  ('mk-booking-amy','amy',$1,'mk-pack-amy','parent','mk-b-amy','{}',1,1,'Beginner','Beginner','lesson_end',now())
+`, makeupClass.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+INSERT INTO lesson_change_requests(id,booking_id,original_class_id,target_class_id,original_class,target_class,requested_by,requested_at,settings_version,idempotency_key,status,decided_by,decided_at)
+  VALUES ('mk-change-amy','mk-booking-amy',$1,$2,'{}','{}','parent',now(),1,'mk-c-amy','approved','coach',now())
+`, originalClass.ID, makeupClass.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	coach := login(t, h, "coach@swim.test")
+	parent := login(t, h, "parent@swim.test")
+	otherParent := login(t, h, "other-parent@swim.test")
+	child := login(t, h, "student@swim.test")
+
+	type classList struct {
+		Items []ClassSession `json:"items"`
+	}
+	w = request(t, h, "GET", "/api/v1/classes?from=2030-02-07&to=2030-02-07", nil, coach)
+	expectStatus(t, w, 200)
+	coachClasses := decodeBody[classList](t, w).Items
+	if len(coachClasses) != 1 || coachClasses[0].Reserved == nil || *coachClasses[0].Reserved != 2 || len(coachClasses[0].Students) != 2 {
+		t.Fatalf("expected 2 booked students for coach, got %+v", coachClasses)
+	}
+	if coachClasses[0].Students[0].StudentID != "ben" || coachClasses[0].Students[0].IsMakeup ||
+		coachClasses[0].Students[1].StudentID != "amy" || !coachClasses[0].Students[1].IsMakeup {
+		t.Fatalf("expected Ben regular then Amy make-up, got %+v", coachClasses[0].Students)
+	}
+
+	w = request(t, h, "GET", "/api/v1/classes?from=2030-02-07&to=2030-02-07", nil, parent)
+	expectStatus(t, w, 200)
+	parentClasses := decodeBody[classList](t, w).Items
+	if len(parentClasses) != 1 || parentClasses[0].Reserved == nil || *parentClasses[0].Reserved != 2 || len(parentClasses[0].Students) != 0 {
+		t.Fatalf("expected reserved=2 without student names for parent catalogue, got %+v", parentClasses)
+	}
+
+	w = request(t, h, "GET", "/api/v1/classes/"+makeupClass.ID+"/roster", nil, coach)
+	expectStatus(t, w, 200)
+	roster := decodeBody[ClassRoster](t, w)
+	if roster.Capacity != 3 || len(roster.Items) != 2 || !roster.Items[0].IsMakeup || roster.Items[1].IsMakeup {
+		t.Fatalf("expected Amy make-up and Ben regular on roster with capacity 3, got %+v", roster)
+	}
+
+	type bookingList struct {
+		Items []StudentBooking `json:"items"`
+	}
+	w = request(t, h, "GET", "/api/v1/students/amy/bookings?from=2030-02-07&to=2030-02-07", nil, child)
+	expectStatus(t, w, 200)
+	amyBookings := decodeBody[bookingList](t, w).Items
+	if len(amyBookings) != 1 || !amyBookings[0].IsMakeup || len(amyBookings[0].MakeupSessionStudents) != 2 {
+		t.Fatalf("expected make-up booking with 2 session students, got %+v", amyBookings)
+	}
+	if amyBookings[0].Class.Reserved == nil || *amyBookings[0].Class.Reserved != 2 {
+		t.Fatalf("expected class reserved=2 on student booking, got %+v", amyBookings[0].Class)
+	}
+
+	w = request(t, h, "GET", "/api/v1/students/ben/bookings?from=2030-02-07&to=2030-02-07", nil, otherParent)
+	expectStatus(t, w, 200)
+	benBookings := decodeBody[bookingList](t, w).Items
+	if len(benBookings) != 1 || benBookings[0].IsMakeup || len(benBookings[0].MakeupSessionStudents) != 0 {
+		t.Fatalf("expected regular booking without makeupSessionStudents, got %+v", benBookings)
+	}
+}

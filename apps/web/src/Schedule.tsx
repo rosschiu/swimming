@@ -3,6 +3,7 @@ import type { components } from './generated/api';
 import { Fragment, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { routePath, type Route } from './navigation';
 import CoachWeek from './CoachWeek';
+import WeeklyAttendanceMatrix, { type AttendanceMatrixUpdate } from './WeeklyAttendanceMatrix';
 import { useCompactLayout } from './Navigation';
 import ClassRoster from './ClassRoster';
 import CancellationImpact from './CancellationImpact';
@@ -70,7 +71,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
   const [first, last] = loadedRange.split('–');
   const compact = useCompactLayout();
   const phoneCoach = compact && role === 'coach';
-  const [list, setList] = useState(false);
+  const [tab, setTab] = useState<'week' | 'list' | 'attendance'>('week');
   const [filters, setFilters] = useState(false);
   const week = first && last === rangeEnd(first);
   const dayAt = (offset: number) => hkDate(new Date(Date.parse(first) + offset * 86400000));
@@ -78,6 +79,21 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
     const start = dayAt(offset);
     setFrom(start); setTo(rangeEnd(start));
     void load(start, rangeEnd(start));
+  }
+  function applyAttendanceUpdates(updates: AttendanceMatrixUpdate[]) {
+    if (!updates.length) return;
+    const byKey = new Map(updates.map(u => [`${u.classId}:${u.bookingId}`, u.status]));
+    setClasses(previous => previous.map(session => {
+      if (!session.students?.length) return session;
+      let changed = false;
+      const students = session.students.map(st => {
+        const nextStatus = byKey.get(`${session.id}:${st.bookingId}`);
+        if (!nextStatus) return st;
+        changed = true;
+        return { ...st, attendanceStatus: nextStatus };
+      });
+      return changed ? { ...session, students } : session;
+    }));
   }
 
   async function updatePool(event: FormEvent<HTMLFormElement>) {
@@ -177,14 +193,15 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
     {form && <section className="panel"><h2>{form === 'series' ? t('New weekly series', '新增每週系列') : editing ? t('Edit class', '編輯課堂') : t('New class', '新增課堂')}</h2>{editing?.seriesId && <p className="muted">{t('This changes only this session, not the other classes in its weekly series.', '此操作只更改這一堂，不影響系列的其他課堂。')}</p>}<form onSubmit={save} className="field-grid"><div><label htmlFor="class-venue">{t('Class venue', '課堂場地')}</label><select id="class-venue" required value={venueId} onChange={e => setVenueId(e.target.value)}><option value="">{t('Choose a venue', '選擇場地')}</option>{selectableVenues.map(v => <option key={v.id} value={v.id}>{v.name}{!v.active ? ` (${t('archived', '已封存')})` : ''}</option>)}</select></div><div><label htmlFor="class-type">{t('Class type', '班別')}</label><select id="class-type" required value={classTypeId} onChange={e => { setClassTypeId(e.target.value); setCapacity(levelCapacity(types.find(x => x.id === e.target.value)?.level, editing?.capacity ?? 6)); }}><option value="">{t('Choose a class type', '選擇班別')}</option>{selectableTypes.map(c => <option key={c.id} value={c.id}>{c.name} · {c.level}</option>)}</select></div><div><label htmlFor="class-coach">{t('Assigned coach', '授課教練')}</label><select id="class-coach" required value={coachId} onChange={e => setCoachId(e.target.value)}><option value="">{t('Choose a coach', '選擇教練')}</option>{selectableCoaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div><label htmlFor="class-capacity">{t('Capacity', '名額')}</label><input id="class-capacity" type="number" min={1} max={levelCapacity(types.find(x => x.id === classTypeId)?.level, 2147483647)} step={1} required value={capacity} onChange={e => setCapacity(Number(e.target.value))}/></div><div><label htmlFor="class-date">{form === 'series' ? t('Series start date', '系列開始日期') : t('Class date', '課堂日期')}</label><input id="class-date" type="date" required value={date} onChange={e => { setDate(e.target.value); if (form === 'single' && (!editing || endDate === date)) setEndDate(e.target.value); }}/></div>{form === 'single' && <div><label htmlFor="class-end-date">{t('Class end date', '課堂結束日期')}</label><input id="class-end-date" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div>}{form === 'series' && <><div><label htmlFor="series-end">{t('Series end date', '系列結束日期')}</label><input id="series-end" type="date" required min={date} value={endDate} onChange={e => setEndDate(e.target.value)}/></div><div><label htmlFor="series-weekday">{t('Repeat every', '每週重複')}</label><select id="series-weekday" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>{weekdays.map((day, i) => <option value={i + 1} key={day}>{day}</option>)}</select></div></>}<div><label htmlFor="class-start">{t('Start time (Hong Kong)', '開始時間（香港）')}</label><input id="class-start" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)}/></div><div><label htmlFor="class-end">{t('End time (Hong Kong)', '結束時間（香港）')}</label><input id="class-end" type="time" required value={endTime} onChange={e => setEndTime(e.target.value)}/></div><div className="form-actions full-row"><button disabled={busy}>{form === 'series' ? t('Create weekly series', '建立每週系列') : t('Save class', '儲存課堂')}</button><button type="button" className="outline" disabled={busy} onClick={() => { setForm(null); setEditing(null); setError(''); }}>{t('Cancel', '取消')}</button></div></form></section>}
     {(role==='student' || role==='parent') && <button className="outline section-gap" disabled={loading} onClick={()=>{
       const start=hkDate(),end=hkDate(new Date(Date.now()+29*86400000));
-      setFrom(start);setTo(end);void load(start,end);
+      setFrom(start);setTo(end);setTab('list');void load(start,end);
     }}>{t('Next 30 days','未來三十日')}</button>}
-    {phoneCoach && <div className="week-tabs">
-      <button aria-pressed={!list && !!week} onClick={() => { setList(false); if (first && !week) shiftWeek(0); }}>{t('Week','週曆')}</button>
-      <button aria-pressed={list || !week} onClick={() => setList(true)}>{t('List','列表')}</button>
-      <button aria-expanded={filters} onClick={() => setFilters(!filters)}>{t('Filters','篩選')}</button>
-    </div>}
-    {(!phoneCoach || filters) && <form onSubmit={e => { e.preventDefault(); setFilters(false); void load(); }} className="panel schedule-filters section-gap"><div><label htmlFor="schedule-from">{t('From date', '開始日期')}</label><input id="schedule-from" type="date" required value={from} onChange={e => setFrom(e.target.value)}/></div><div><label htmlFor="schedule-to">{t('To date', '結束日期')}</label><input id="schedule-to" type="date" required min={from} value={to} onChange={e => setTo(e.target.value)}/></div><div><label htmlFor="schedule-region">{t('Filter region', '篩選地區')}</label><select id="schedule-region" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}><option value="">{t('All regions', '所有地區')}</option>{Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div><div><label htmlFor="schedule-venue">{t('Filter venue', '篩選場地')}</label><select id="schedule-venue" value={venueFilter} onChange={e => setVenueFilter(e.target.value)}><option value="">{t('All venues', '所有場地')}</option>{venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>{admin && <div><label htmlFor="schedule-coach">{t('Filter coach', '篩選教練')}</label><select id="schedule-coach" value={coachFilter} onChange={e => setCoachFilter(e.target.value)}><option value="">{t('All coaches', '所有教練')}</option>{coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}<button disabled={loading || busy}>{t('Apply filters', '套用篩選')}</button></form>}
+    <div className="week-tabs">
+      <button type="button" aria-pressed={tab === 'week' && !!week} onClick={() => { setTab('week'); if (first && !week) shiftWeek(0); }}>{t('Week','週曆')}</button>
+      <button type="button" aria-pressed={tab === 'list' || (tab === 'week' && !week)} onClick={() => setTab('list')}>{t('List','列表')}</button>
+      {(admin || role === 'coach') && <button type="button" aria-pressed={tab === 'attendance'} onClick={() => setTab('attendance')}>{t('Attendance','點名')}</button>}
+      <button type="button" aria-expanded={filters} onClick={() => setFilters(!filters)}>{t('Filters','篩選')}</button>
+    </div>
+    {filters && <form onSubmit={e => { e.preventDefault(); setFilters(false); void load(); }} className="panel schedule-filters section-gap"><div><label htmlFor="schedule-from">{t('From date', '開始日期')}</label><input id="schedule-from" type="date" required value={from} onChange={e => setFrom(e.target.value)}/></div><div><label htmlFor="schedule-to">{t('To date', '結束日期')}</label><input id="schedule-to" type="date" required min={from} value={to} onChange={e => setTo(e.target.value)}/></div><div><label htmlFor="schedule-region">{t('Filter region', '篩選地區')}</label><select id="schedule-region" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}><option value="">{t('All regions', '所有地區')}</option>{Object.entries(regions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div><div><label htmlFor="schedule-venue">{t('Filter venue', '篩選場地')}</label><select id="schedule-venue" value={venueFilter} onChange={e => setVenueFilter(e.target.value)}><option value="">{t('All venues', '所有場地')}</option>{venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></div>{admin && <div><label htmlFor="schedule-coach">{t('Filter coach', '篩選教練')}</label><select id="schedule-coach" value={coachFilter} onChange={e => setCoachFilter(e.target.value)}><option value="">{t('All coaches', '所有教練')}</option>{coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>}<button disabled={loading || busy}>{t('Apply filters', '套用篩選')}</button></form>}
     {admin && <details className="panel section-gap">
       <summary>{t('Manage pool closures', '管理泳池停開日期')}</summary>
       <form className="schedule-filters" onSubmit={updatePool}>
@@ -201,7 +218,31 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
       </form>
     </details>}
     {loading ? <p role="status" className="section-gap">{t('Loading classes…', '載入課堂中…')}</p> : <>
-      {phoneCoach && week && !list ? <CoachWeek days={Array.from({length:7},(_,i)=>dayAt(i))} classes={classes} closures={closures} shiftWeek={shiftWeek} follow={follow} csrfToken={csrfToken} expired={expired} t={t}/> : <>
+      {tab === 'week' && week ? <CoachWeek
+        role={role}
+        days={Array.from({length:7},(_,i)=>dayAt(i))}
+        classes={classes}
+        closures={closures}
+        bookings={bookings}
+        studentId={student?.id}
+        shiftWeek={shiftWeek}
+        follow={follow}
+        renderStudentAction={reserve}
+        onEdit={admin ? edit : undefined}
+        onSubstitute={admin ? (lesson => { setTab('list'); setSubstituteClassId(lesson.id); }) : undefined}
+        onCancelImpact={admin ? (lesson => { setTab('list'); setImpactClassId(lesson.id); }) : undefined}
+        csrfToken={csrfToken}
+        expired={expired}
+        t={t}
+      /> : tab === 'attendance' && (admin || role === 'coach') ? <WeeklyAttendanceMatrix
+        classes={classes}
+        csrfToken={csrfToken}
+        expired={expired}
+        t={t}
+        follow={follow}
+        onOpenRoster={classId => { setTab('list'); setRosterClassId(classId); }}
+        onSaved={applyAttendanceUpdates}
+      /> : <>
       <p role="status" className="result-count">{classes.length} {t('classes', '堂課')}{loadedRange && ` · ${t('Loaded dates', '已載入日期')}: ${loadedRange}`}</p>
       {admin && capacityTotal > 0 && <section className="package-balance">
         <strong>{t('Class occupancy','課堂入座率')} · {Math.round(100*enrolledTotal/capacityTotal)}%</strong>

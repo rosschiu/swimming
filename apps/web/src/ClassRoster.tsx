@@ -5,7 +5,7 @@ import type { components, operations } from './generated/api';
 import { routePath, type Route } from './navigation';
 import { creditLabel, outcomeLabel } from './attendanceLabels';
 import LessonFeedback from './LessonFeedback';
-import { hkDate, hkTime } from './scheduling';
+import { classVacancy, hkDate, hkTime, vacancyLabel } from './scheduling';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 type Roster = operations['getClassRoster']['responses'][200]['content']['application/json'];
@@ -162,9 +162,18 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
     }
   }
 
+  const vacancy = roster?.capacity ? classVacancy({ capacity: roster.capacity, reserved: roster.items.length }) : undefined;
+  const makeupCount = roster ? roster.items.filter(item => item.isMakeup || item.makeups?.some(m => m.classId === classId)).length : 0;
+
   return <section className="panel" aria-label={t('Class roster', '課堂名單')}>
     <div className="page-heading">
-      <h3>{t('Class roster', '課堂名單')}</h3>
+      <div>
+        <h3>{t('Class roster', '課堂名單')}</h3>
+        {vacancy && <p className="roster-meta">
+          <span className={`tag tag-vacancy-${vacancy.status}`}>{vacancy.remaining}/{vacancy.capacity} · {vacancyLabel(vacancy, t)}</span>
+          {makeupCount > 0 && <span className="tag tag-makeup">{t(`${makeupCount} make-up`, `${makeupCount} 位補堂`)}</span>}
+        </p>}
+      </div>
       <button className="outline" disabled={result === null || saving} onClick={reload}>
         {t('Reload roster', '重新載入名單')}
       </button>
@@ -181,9 +190,15 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
         <ul className="link-list roster-list">{result.items.map(entry => {
           const evidence = entry.attendance?.evidence;
           const audit: Route = { view: 'audit', auditEntityId: entry.bookingId };
+          const profile: Route = { view: 'students', studentId: entry.studentId };
+          const isMakeup = !!(entry.isMakeup || entry.makeups?.some(m => m.classId === classId));
           const markedAt = entry.attendance?.markedAt;
           return <li key={entry.bookingId}>
-          <div>{entry.credits === undefined ? <strong>{entry.studentName}</strong> : <details className="lesson-counts">
+          <div>{entry.credits === undefined ? <div className="roster-student-head">
+              {follow ? <a className="roster-student-link" href={routePath(profile)} onClick={event => follow(event, profile)}>{entry.studentName}</a> : <strong>{entry.studentName}</strong>}
+              <span className={`tag ${isMakeup ? 'tag-makeup' : 'tag-regular'}`}>{isMakeup ? t('Make-up', '補堂') : t('Regular', '原班')}</span>
+            </div> : <>
+            <details className="lesson-counts">
               <summary><strong>{entry.studentName}</strong> · {t('Lesson record', '堂數紀錄')}</summary>
               <p>{t('Package', '套票')} {entry.credits} · {t('Enrolled', '已報名')} {entry.enrolled} · {t('Attended', '已出席')} {entry.attended}</p>
               {entry.remaining !== undefined && <p>{t('Remaining','餘下堂數')} {entry.remaining} · {t('Makeups left','可調堂數')} {entry.makeupLeft}</p>}
@@ -193,8 +208,13 @@ export default function ClassRoster({ classId, csrfToken, expired, t, follow }: 
                   {t('Makeup roster', '補堂名單')} · {hkDate(new Date(m.startsAt))} {hkTime(m.startsAt)} · {m.venue} →
                 </a>;
               })}
-            </details>}
-            <span className="muted">{entry.level}{entry.makeups?.some(m => m.classId === classId) && t(' · Makeup', ' · 補堂')}</span>
+            </details>
+            <div className="roster-student-head">
+              {follow && <a className="roster-student-link" href={routePath(profile)} onClick={event => follow(event, profile)}>{t('Student profile', '學員資料')} →</a>}
+              <span className={`tag ${isMakeup ? 'tag-makeup' : 'tag-regular'}`}>{isMakeup ? t('Make-up', '補堂') : t('Regular', '原班')}</span>
+            </div>
+            </>}
+            <span className="muted">{entry.level}{isMakeup && t(' · Makeup', ' · 補堂')}</span>
             {evidence && markedAt && <>
               <p>{t('Recorded by', '記錄者')} {evidence.recordedBy} · <time dateTime={markedAt}>{hkDate(new Date(markedAt))} {hkTime(markedAt)}</time> {t('Hong Kong time', '香港時間')}</p>
               {evidence.hasAudit && <a href={routePath(audit)} onClick={event => follow?.(event, audit)}>{t('View attendance audit', '查看出席操作紀錄')}</a>}

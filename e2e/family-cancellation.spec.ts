@@ -45,6 +45,7 @@ test('a guardian cancels one lesson on time; the credit returns, the roster free
   expect(await pack()).toMatchObject({ available: 0, reserved: 1 });
 
   await page.goto('/students/amy');
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.getByRole('button', { name: 'Change dates' }).click();
   await page.getByLabel('Bookings from date').fill(date);
   await page.getByLabel('Bookings to date').fill(date);

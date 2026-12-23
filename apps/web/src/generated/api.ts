@@ -1719,6 +1719,8 @@ export interface components {
              */
             cancelledAt?: string;
             reserved?: number;
+            /** @description Reserved students in this class session (returned to coaches and administrators only). */
+            students?: components["schemas"]["ClassStudent"][];
         };
         BookingInput: {
             classId: string;
@@ -1807,6 +1809,10 @@ export interface components {
             createdAt: string;
             class: components["schemas"]["ClassSession"];
             attendance?: components["schemas"]["Attendance"];
+            /** @description True when this booking was moved into this session via an approved make-up/lesson-change request. */
+            isMakeup?: boolean;
+            /** @description Reserved students attending this make-up session (returned when status is reserved and isMakeup is true). */
+            makeupSessionStudents?: components["schemas"]["ClassStudent"][];
         };
         StudentBooking: {
             id: string;
@@ -1818,6 +1824,10 @@ export interface components {
             class: components["schemas"]["ClassSession"];
             attendance?: components["schemas"]["Attendance"];
             cancellation?: components["schemas"]["BookingCancellation"];
+            /** @description True when this booking was moved into this session via an approved make-up/lesson-change request. */
+            isMakeup?: boolean;
+            /** @description Reserved students attending this make-up session (returned when status is reserved and isMakeup is true). */
+            makeupSessionStudents?: components["schemas"]["ClassStudent"][];
         };
         RosterEntry: {
             bookingId: string;
@@ -1846,6 +1856,8 @@ export interface components {
             }[];
             remaining?: number;
             makeupLeft?: number;
+            /** @description True when this student joined this class as a make-up session. */
+            isMakeup?: boolean;
         };
         AttendanceEvidence: {
             recordedBy: string;
@@ -2685,6 +2697,14 @@ export interface components {
             id: string;
             /** Format: date-time */
             publishedAt: string;
+        };
+        ClassStudent: {
+            bookingId: string;
+            studentId: string;
+            studentName: string;
+            isMakeup: boolean;
+            /** @enum {string} */
+            attendanceStatus?: "present" | "absent" | "ill";
         };
     };
     responses: never;
@@ -4217,6 +4237,7 @@ export interface operations {
                          * @description Lesson end plus the configured correction window; corrections are accepted until and including this instant.
                          */
                         correctionClosesAt: string;
+                        capacity?: number;
                     };
                 };
             };

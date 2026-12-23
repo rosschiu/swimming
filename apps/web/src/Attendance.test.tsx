@@ -69,6 +69,8 @@ it('shows students the attendance outcome separately from the reservation', asyn
     { id: 'b2', class: lesson, status: 'reserved' },
   ] })));
   render(<StudentBookings {...props} role="student" student={{ id: 'amy', name: entry.studentName, level: entry.level, version: 1 }} onBooked={vi.fn()}/>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   const [marked, unmarked] = await screen.findAllByRole('listitem');
   expect(within(marked).getByText('Present · credit used')).toBeVisible();
   expect(within(marked).getByText('Reserved')).toBeVisible();

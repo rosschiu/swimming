@@ -107,6 +107,7 @@ test('admin schedules two shorter lessons from a coach window and cancellation p
   for (const role of ['coach', 'parent', 'admin']) {
     if (role !== 'coach') { await page.getByRole('button', { name: 'Sign out' }).click(); await login(page, role); }
     await page.getByRole('link', { name: 'Schedule', exact: true }).click();
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByLabel('From date', { exact: true }).fill(date);
     await page.getByLabel('To date', { exact: true }).fill(date);
     await page.getByRole('button', { name: 'Apply filters', exact: true }).click();

@@ -166,6 +166,8 @@ it.each(['admin', 'parent', 'student', 'coach'] as const)('loads read-only lesso
     expect(mock.mock.calls.some(([path]) => String(path).includes('/bookings'))).toBe(false);
     return;
   }
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'List' }));
   expect(await screen.findByText('Booked youth lesson')).toBeVisible();
   if (role === 'student') {
     expect(screen.queryByRole('button', { name: 'Book a lesson' })).not.toBeInTheDocument();
@@ -253,6 +255,7 @@ it.each(['parent', 'admin'] as const)('books with explicit confirmation and refr
   const retry = await screen.findByRole('button', { name: 'Retry same booking' });
   await user.click(retry);
   await screen.findByText('Lesson booked. One place and one credit are reserved.');
+  await user.click(screen.getByRole('button', { name: 'List' }));
   await screen.findByText('Lesson to reserve');
   if (role === 'parent') {
     const badge = await screen.findByRole('link', { name: 'Notifications (4)' });
