@@ -196,7 +196,7 @@ test('paid credits reserve a guardian lesson and an administrator override, visi
   expect(recent.status()).toBe(200);
   expect((await recent.json()).items).not.toContainEqual(expect.objectContaining({ id: firstBooking }));
   await page.reload();
-  await expect(page.getByText(/2001-01-10.*13:00/)).toBeVisible();
+  await expect(page.getByText(/2001-01-10.*13:00/).first()).toBeVisible();
   const newAdmin = await switchRole('admin');
   const link = '/api/v1/students/amy/relationships/parent';
   expect((await page.request.delete(link, { headers: newAdmin })).status()).toBe(204);
