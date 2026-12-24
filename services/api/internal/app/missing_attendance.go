@@ -22,7 +22,7 @@ type missingAttendanceClass struct {
 }
 
 func (a *API) listMissingAttendance(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	limit, cursor, ok := timestampPagingFor(w, r, func(id string) bool {
@@ -40,7 +40,8 @@ func (a *API) listMissingAttendance(w http.ResponseWriter, r *http.Request, s Se
 	rows, err := tx.Query(ctx, `SELECT c.id,t.name,u.name,v.name,c.starts_at,c.ends_at,missing.total`+classJoin+`
 		CROSS JOIN LATERAL (SELECT count(*) AS total `+unmarkedReservations+`) missing
 		WHERE c.ends_at<=$1 AND ($2='' OR (c.ends_at,c.id)<($3,$2)) AND missing.total>0
-		ORDER BY c.ends_at DESC,c.id DESC LIMIT $4`, a.now(), cursor.ID, cursor.CreatedAt, limit+1)
+		AND ($5='admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$6 AND aca.coach_user_id=c.coach_id))
+		ORDER BY c.ends_at DESC,c.id DESC LIMIT $4`, a.now(), cursor.ID, cursor.CreatedAt, limit+1, s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return

@@ -1520,7 +1520,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            role: "admin" | "parent" | "coach" | "student";
+            role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
         };
         Student: {
             id: string;
@@ -1559,7 +1559,7 @@ export interface components {
             email: string;
             name: string;
             /** @enum {string} */
-            role: "admin" | "parent" | "coach" | "student";
+            role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
             active: boolean;
             version: number;
             invitationPending: boolean;
@@ -1569,7 +1569,7 @@ export interface components {
             userId: string;
             email: string;
             /** @enum {string} */
-            role: "admin" | "parent" | "coach" | "student";
+            role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked" | "expired";
             /**
@@ -1583,7 +1583,7 @@ export interface components {
             userId: string;
             name: string;
             /** @enum {string} */
-            role: "admin" | "parent" | "coach" | "student";
+            role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
             /** @enum {string} */
             kind: "guardian" | "coach" | "self";
         };
@@ -2485,7 +2485,7 @@ export interface components {
         };
         Home: {
             /** @enum {string} */
-            role: "admin" | "coach" | "parent" | "student";
+            role: "admin" | "tier1_admin" | "coach" | "parent" | "student";
             /** Format: date */
             today: string;
             students: components["schemas"]["HomeStudent"][];
@@ -3401,7 +3401,7 @@ export interface operations {
                     email: string;
                     name: string;
                     /** @enum {string} */
-                    role: "admin" | "parent" | "coach" | "student";
+                    role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
                     studentId?: string;
                 };
             };

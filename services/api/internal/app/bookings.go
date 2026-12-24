@@ -103,7 +103,7 @@ func (a *API) beginBookingRead(w http.ResponseWriter, r *http.Request, s Session
 
 func (a *API) listStudentBookings(w http.ResponseWriter, r *http.Request, s Session) {
 	switch s.User.Role {
-	case "admin", "parent", "student":
+	case "admin", "tier1_admin", "parent", "student":
 	default:
 		fail(w, 403, "forbidden", "Guardian, student or administrator access is required")
 		return
@@ -185,7 +185,7 @@ const studentBookingJoin = classJoin + "JOIN bookings b ON b.class_id=c.id LEFT 
 
 func (a *API) getStudentBooking(w http.ResponseWriter, r *http.Request, s Session) {
 	switch s.User.Role {
-	case "admin", "parent", "student":
+	case "admin", "tier1_admin", "parent", "student":
 	default:
 		fail(w, 403, "forbidden", "Guardian, student or administrator access is required")
 		return
@@ -240,7 +240,7 @@ func scanStudentBooking(row pgx.Row, extra ...any) (StudentBooking, error) {
 }
 
 func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "admin" && s.User.Role != "coach" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "coach" {
 		fail(w, 403, "forbidden", "Class coach or administrator access is required")
 		return
 	}
@@ -252,7 +252,7 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
 	defer tx.Rollback(ctx)
 	id := r.PathValue("id")
 	roster := ClassRoster{ClassID: id, Items: []RosterEntry{}}
-	err := tx.QueryRow(ctx, "SELECT "+attendanceOpening+",c.ends_at,c.ends_at + ls.correction_window_days * interval '1 day',c.capacity FROM class_sessions c CROSS JOIN lesson_settings ls WHERE c.id=$1 AND ($2='admin' OR c.coach_id=$3)",
+	err := tx.QueryRow(ctx, "SELECT "+attendanceOpening+",c.ends_at,c.ends_at + ls.correction_window_days * interval '1 day',c.capacity FROM class_sessions c CROSS JOIN lesson_settings ls WHERE c.id=$1 AND ($2='admin' OR ($2='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id)) OR c.coach_id=$3)",
 		id, s.User.Role, s.User.ID).Scan(&roster.AttendanceOpensAt, &roster.AbsenceOpensAt, &roster.CorrectionClosesAt, &roster.Capacity)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
@@ -268,22 +268,22 @@ func (a *API) getClassRoster(w http.ResponseWriter, r *http.Request, s Session) 
  greatest(0,(SELECT makeup_limit FROM lesson_settings WHERE id)-(SELECT count(*) FROM lesson_change_requests r JOIN bookings x ON x.id=r.booking_id WHERE x.credit_package_id=cp.id AND r.status='approved')),summary.enrolled,summary.attended,summary.makeups,summary.lessons
 		FROM bookings b JOIN students st ON st.id=b.student_id
 		LEFT JOIN booking_attendance ba ON ba.booking_id=b.id
-		LEFT JOIN users marker ON $2 AND marker.id=ba.actor_id
+		LEFT JOIN users marker ON ($2 IN ('admin','tier1_admin')) AND marker.id=ba.actor_id
         JOIN credit_packages cp ON cp.id=b.credit_package_id
         CROSS JOIN LATERAL (
           SELECT count(*) AS enrolled,count(*) FILTER (WHERE a.status='present') AS attended,
             coalesce(jsonb_agg(jsonb_build_object('classId',c.id,'startsAt',c.starts_at,'venue',v.name) ORDER BY c.starts_at)
-              FILTER (WHERE ($2 OR c.coach_id=$3) AND EXISTS (
+              FILTER (WHERE ($2='admin' OR ($2='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id)) OR c.coach_id=$3) AND EXISTS (
                 SELECT FROM lesson_change_requests l WHERE l.booking_id=p.id AND l.status='approved' AND l.target_class_id=c.id
               )), '[]') AS makeups,
-            jsonb_agg(CASE WHEN $2 OR c.coach_id=$3 THEN
+            jsonb_agg(CASE WHEN $2='admin' OR ($2='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id)) OR c.coach_id=$3 THEN
               jsonb_build_object('classId',c.id,'startsAt',c.starts_at,'status',coalesce(a.status,'unmarked'))
               ELSE 'null'::jsonb END ORDER BY c.starts_at,c.id) AS lessons
           FROM bookings p JOIN class_sessions c ON c.id=p.class_id JOIN venues v ON v.id=c.venue_id
           LEFT JOIN booking_attendance a ON a.booking_id=p.id
           WHERE p.credit_package_id=b.credit_package_id AND p.status='reserved'
         ) summary
-		WHERE b.class_id=$1 AND b.status='reserved' ORDER BY st.name,st.id,b.id`, id, s.User.Role == "admin", s.User.ID)
+		WHERE b.class_id=$1 AND b.status='reserved' ORDER BY st.name,st.id,b.id`, id, s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return

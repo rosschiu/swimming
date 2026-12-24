@@ -910,6 +910,12 @@ body:has(.coach-week dialog[open]) { overflow: hidden; }
 .week-stat strong { font-size: 17px; color: var(--aqua-dark); }
 .week-stat span { font-size: 12px; color: var(--muted); font-weight: 600; }
 
+.coach-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 14px; }
+.coach-assign-item { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface); cursor: pointer; font-weight: 600; }
+.coach-assign-item input { width: 20px; min-height: 20px; flex-shrink: 0; accent-color: var(--aqua); }
+.coach-assign-item.assigned { border-color: var(--aqua); background: var(--aqua-tint); }
+.coach-assign-item strong, .coach-assign-item .muted { display: block; font-size: 13px; }
+
 .weekly-attendance-matrix .matrix-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .weekly-attendance-matrix .matrix-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .weekly-attendance-matrix .matrix-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

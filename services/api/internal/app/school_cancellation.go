@@ -44,7 +44,7 @@ type cancelledReservation struct {
 // funding package; when that package has already expired the administrator supplies a new expiry and the credit is
 // restored into a new package, keeping the original ledger trace. Started lessons belong to attendance corrections.
 func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var in schoolCancellationInput
@@ -67,7 +67,7 @@ func (a *API) cancelClass(w http.ResponseWriter, r *http.Request, s Session) {
 		internal(w, err)
 		return
 	}
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	classID := r.PathValue("id")
@@ -99,6 +99,9 @@ func (a *API) cancelInTx(w http.ResponseWriter, r *http.Request, s Session, tx p
 	}
 	if err != nil {
 		internal(w, err)
+		return false
+	}
+	if !a.coachInAdminScope(w, r, s, tx, lesson.CoachID) {
 		return false
 	}
 	now := a.now().UTC().Truncate(time.Microsecond)

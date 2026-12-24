@@ -43,12 +43,13 @@ function Timestamp({ value }: { value: string }) {
 }
 
 function ChangeSummary({ item, role, t }: { item: LessonChange; role?: string; t: Translate }) {
+  const isAdmin = role === 'admin' || role === 'tier1_admin';
   return <>
     <strong>{item.studentName}</strong> <span className="tag">{statusLabel(item.status, t)}</span>
     <p>{t('Original lesson', '原定課堂')} · {classLabel(item.originalClass)}</p>
     <p>{t('Requested lesson', '申請的課堂')} · {classLabel(item.targetClass)}</p>
-    <p>{t('Requested at', '申請時間')} <Timestamp value={item.requestedAt}/>{role === 'admin' && <> · {t('Requester', '申請人')} {item.requestedBy}</>}</p>
-    {item.decidedAt && <p>{item.status === 'withdrawn' ? t('Withdrawn at', '撤回時間') : t('Decided at', '處理時間')} <Timestamp value={item.decidedAt}/>{role === 'admin' && item.decidedBy && <> · {t('Decided by', '處理人')} {item.decidedBy}</>}</p>}
+    <p>{t('Requested at', '申請時間')} <Timestamp value={item.requestedAt}/>{isAdmin && <> · {t('Requester', '申請人')} {item.requestedBy}</>}</p>
+    {item.decidedAt && <p>{item.status === 'withdrawn' ? t('Withdrawn at', '撤回時間') : t('Decided at', '處理時間')} <Timestamp value={item.decidedAt}/>{isAdmin && item.decidedBy && <> · {t('Decided by', '處理人')} {item.decidedBy}</>}</p>}
     {item.decisionReason && <p>{t('Decision reason', '處理原因')} · {item.decisionReason}</p>}
   </>;
 }
@@ -87,7 +88,7 @@ export function LessonChangeDetail({ studentId, changeId, expired, t, standalone
 const changeHistory: Route = { view: 'lesson-changes' };
 
 export default function LessonChanges(props: ProtectedProps & {
-  role: 'parent' | 'coach' | 'admin';
+  role: 'parent' | 'coach' | 'admin' | 'tier1_admin';
   initialPending?: boolean;
   follow: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
 }) {
@@ -133,7 +134,7 @@ export default function LessonChanges(props: ProtectedProps & {
 
   const cursor = result?.nextCursor;
   return <section className="panel">
-    <h1>{role === 'admin' ? t('Lesson change history', '調課記錄') : t('Lesson changes', '調課申請')}</h1>
+    <h1>{role === 'admin' || role === 'tier1_admin' ? t('Lesson change history', '調課記錄') : t('Lesson changes', '調課申請')}</h1>
     <p className="muted">{t('Dates and times are shown in Hong Kong time.', '日期及時間以香港時間顯示。')}</p>
     {role !== 'coach' && pendingOnly && <a className="text-button" href={routePath(changeHistory)} onClick={event => props.follow(event, changeHistory)}>{t('View all lesson changes', '查看所有調課申請')}</a>}
     {role === 'coach' && <label className="checkbox-label"><input type="checkbox" checked={pendingOnly} disabled={loading} onChange={event => setPendingOnly(event.target.checked)}/> {t('Show pending requests only', '只顯示待處理申請')}</label>}

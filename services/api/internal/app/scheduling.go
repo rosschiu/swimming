@@ -524,7 +524,7 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 		fail(w, 422, "validation_error", "Provide valid Hong Kong dates spanning 1–93 days and a valid region")
 		return
 	}
-	rows, err := a.db.Query(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.starts_at>=$1 AND c.starts_at<$2 AND ($3<>'coach' OR c.coach_id=$4) AND ($5='' OR c.coach_id=$5) AND ($6='' OR c.venue_id=$6) AND ($7='' OR v.region=$7) ORDER BY c.starts_at,c.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), region)
+	rows, err := a.db.Query(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.starts_at>=$1 AND c.starts_at<$2 AND ($3<>'coach' OR c.coach_id=$4) AND ($3<>'tier1_admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$4 AND aca.coach_user_id=c.coach_id)) AND ($5='' OR c.coach_id=$5) AND ($6='' OR c.venue_id=$6) AND ($7='' OR v.region=$7) ORDER BY c.starts_at,c.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), region)
 	if err != nil {
 		internal(w, err)
 		return
@@ -545,7 +545,7 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	rows.Close()
-	if (s.User.Role == "admin" || s.User.Role == "coach") && len(items) > 0 {
+	if (isAdminRole(s.User.Role) || s.User.Role == "coach") && len(items) > 0 {
 		ids := make([]string, len(items))
 		for i, item := range items {
 			ids[i] = item.ID
@@ -578,7 +578,7 @@ func (a *API) listClasses(w http.ResponseWriter, r *http.Request, s Session) {
 }
 func (a *API) getClass(w http.ResponseWriter, r *http.Request, s Session) {
 	var x ClassSession
-	err := a.db.QueryRow(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.id=$1 AND ($2<>'coach' OR c.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID).Scan(append(x.fields(), &x.Reserved)...)
+	err := a.db.QueryRow(r.Context(), "SELECT "+classColumns+",(SELECT count(*) FROM bookings b WHERE b.class_id=c.id AND b.status='reserved')"+classJoin+" WHERE c.id=$1 AND ($2<>'coach' OR c.coach_id=$3) AND ($2<>'tier1_admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id))", r.PathValue("id"), s.User.Role, s.User.ID).Scan(append(x.fields(), &x.Reserved)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
 		return
@@ -587,7 +587,7 @@ func (a *API) getClass(w http.ResponseWriter, r *http.Request, s Session) {
 		internal(w, err)
 		return
 	}
-	if s.User.Role == "admin" || s.User.Role == "coach" {
+	if isAdminRole(s.User.Role) || s.User.Role == "coach" {
 		byClass, err := loadClassStudents(r.Context(), a.db, []string{x.ID}, true)
 		if err != nil {
 			internal(w, err)
@@ -687,7 +687,7 @@ func insertClassWithID(ctx context.Context, tx pgx.Tx, id string, x ClassInput, 
 	return scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1", id))
 }
 func (a *API) createClass(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var input ClassInput
@@ -704,7 +704,10 @@ func (a *API) createClass(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
+		return
+	}
+	if !a.coachInAdminScope(w, r, s, tx, input.CoachID) {
 		return
 	}
 	if !checkClass(w, r, tx, input, "", nil) {
@@ -726,7 +729,7 @@ func (a *API) createClass(w http.ResponseWriter, r *http.Request, s Session) {
 	respond(w, 201, x)
 }
 func (a *API) updateClass(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var input struct {
@@ -746,7 +749,7 @@ func (a *API) updateClass(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	before, err := scanClass(tx.QueryRow(r.Context(), "SELECT "+classColumns+classJoin+" WHERE c.id=$1", r.PathValue("id")))
@@ -756,6 +759,9 @@ func (a *API) updateClass(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	if err != nil {
 		internal(w, err)
+		return
+	}
+	if !a.coachInAdminScope(w, r, s, tx, before.CoachID) || !a.coachInAdminScope(w, r, s, tx, input.CoachID) {
 		return
 	}
 	if before.CancelledAt != nil {
@@ -870,7 +876,7 @@ func seriesSessions(ctx context.Context, tx pgx.Tx, id string) ([]ClassSession, 
 	return items, rows.Err()
 }
 func (a *API) createSeries(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var input SeriesInput
@@ -888,7 +894,10 @@ func (a *API) createSeries(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
+		return
+	}
+	if !a.coachInAdminScope(w, r, s, tx, input.CoachID) {
 		return
 	}
 	id, err := RandomToken()
@@ -930,7 +939,7 @@ func (a *API) createSeries(w http.ResponseWriter, r *http.Request, s Session) {
 	respond(w, 201, x)
 }
 func (a *API) getSeries(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	tx, err := a.db.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -939,7 +948,7 @@ func (a *API) getSeries(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	x, err := scanSeries(tx.QueryRow(r.Context(), "SELECT "+seriesColumns+" FROM class_series WHERE id=$1", r.PathValue("id")))
+	x, err := scanSeries(tx.QueryRow(r.Context(), "SELECT "+seriesColumns+" FROM class_series WHERE id=$1 AND ($2='admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=class_series.coach_id))", r.PathValue("id"), s.User.Role, s.User.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Series not found")
 		return
@@ -956,7 +965,7 @@ func (a *API) getSeries(w http.ResponseWriter, r *http.Request, s Session) {
 	respond(w, 200, x)
 }
 func (a *API) listSeries(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	start, end, err := dateRange(r.URL.Query().Get("from"), r.URL.Query().Get("to"))
@@ -970,7 +979,7 @@ func (a *API) listSeries(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	rows, err := tx.Query(r.Context(), "SELECT "+seriesColumns+" FROM class_series WHERE start_date<$2::date AND end_date>=$1::date ORDER BY start_date,id", start.Format("2006-01-02"), end.Format("2006-01-02"))
+	rows, err := tx.Query(r.Context(), "SELECT "+seriesColumns+" FROM class_series WHERE start_date<$2::date AND end_date>=$1::date AND ($3='admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$4 AND aca.coach_user_id=class_series.coach_id)) ORDER BY start_date,id", start.Format("2006-01-02"), end.Format("2006-01-02"), s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return

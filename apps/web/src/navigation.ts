@@ -61,15 +61,17 @@ export function routePath(route: Route): string {
   return paths[route.view];
 }
 export function canView(route: Route, role: User['role']): boolean {
+  const isAdmin = role === 'admin' || role === 'tier1_admin';
   switch (route.view) {
     case 'home': return true;
     case 'students': return (!route.lessonChangeId || role !== 'student') && (!route.bookingId || role !== 'coach');
-    case 'schedule': return !route.classId || role === 'admin' || role === 'coach';
-    case 'lesson-changes': return role === 'admin' || role === 'coach' || role === 'parent';
-    case 'packages': return role === 'admin' || role === 'parent';
+    case 'schedule': return !route.classId || isAdmin || role === 'coach';
+    case 'lesson-changes': return isAdmin || role === 'coach' || role === 'parent';
+    case 'packages': return isAdmin || role === 'parent';
     case 'notifications': return role === 'parent' || role === 'student' || role === 'coach';
-    case 'availability': return role === 'admin' || role === 'coach';
-    case 'missing-attendance': case 'accounts': case 'audit': case 'setup': case 'deliveries': return role === 'admin';
+    case 'availability': return isAdmin || role === 'coach';
+    case 'missing-attendance': return isAdmin;
+    case 'accounts': case 'audit': case 'setup': case 'deliveries': return role === 'admin';
     default: return false;
   }
 }

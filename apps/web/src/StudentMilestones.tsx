@@ -22,7 +22,7 @@ export default function StudentMilestones({ studentId, role, csrfToken, expired,
   const [retry, setRetry] = useState(false);
   const pending = useRef<EventInput | null>(null);
   const submitting = useRef(false);
-  const staff = role === 'admin' || role === 'coach';
+  const staff = role === 'admin' || role === 'tier1_admin' || role === 'coach';
   const time = (value: string) => new Date(value).toLocaleString(undefined, {timeZone: 'Asia/Hong_Kong', hour12: false});
   async function load() {
     setLoading(true); setLoadError(false);

@@ -121,7 +121,7 @@ func validName(name string) bool {
 	return utf8.ValidString(name) && utf8.RuneCountInString(name) >= 1 && utf8.RuneCountInString(name) <= 100 && !strings.ContainsRune(name, 0)
 }
 func validRole(role string) bool {
-	return role == "admin" || role == "parent" || role == "coach" || role == "student"
+	return role == "admin" || role == "tier1_admin" || role == "parent" || role == "coach" || role == "student"
 }
 func relationshipFor(role string) string {
 	switch role {
@@ -138,10 +138,37 @@ func relationshipFor(role string) string {
 const adminUserColumns = "u.id,u.email,u.name,u.role,u.active,u.version,EXISTS(SELECT 1 FROM invitations i WHERE i.user_id=u.id AND i.status='pending')"
 
 func (a *API) listUsers(w http.ResponseWriter, r *http.Request, s Session) {
+	role, query := r.URL.Query().Get("role"), strings.TrimSpace(r.URL.Query().Get("query"))
+	if s.User.Role == "tier1_admin" {
+		if role != "coach" || len(query) > 200 {
+			fail(w, 403, "forbidden", "Tier 1 Administrators can only list their assigned coaches")
+			return
+		}
+		rows, err := a.db.Query(r.Context(), "SELECT "+adminUserColumns+" FROM users u JOIN admin_coach_assignments aca ON aca.coach_user_id=u.id WHERE aca.admin_user_id=$1 AND u.role='coach' AND ($2='' OR strpos(lower(u.name||' '||u.email),lower($2))>0) ORDER BY u.name,u.id", s.User.ID, query)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		defer rows.Close()
+		items := []AdminUser{}
+		for rows.Next() {
+			var x AdminUser
+			if err = rows.Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.Version, &x.InvitationPending); err != nil {
+				internal(w, err)
+				return
+			}
+			items = append(items, x)
+		}
+		if err = rows.Err(); err != nil {
+			internal(w, err)
+			return
+		}
+		respond(w, 200, map[string]any{"items": items})
+		return
+	}
 	if !admin(w, s) {
 		return
 	}
-	role, query := r.URL.Query().Get("role"), strings.TrimSpace(r.URL.Query().Get("query"))
 	if (role != "" && !validRole(role)) || len(query) > 200 {
 		fail(w, 422, "validation_error", "Invalid user filter")
 		return
@@ -300,7 +327,7 @@ func (a *API) createInvitation(w http.ResponseWriter, r *http.Request, s Session
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	input.Name = strings.TrimSpace(input.Name)
 	address, err := mail.ParseAddress(input.Email)
-	if err != nil || address.Address != input.Email || len(input.Email) > 254 || strings.ContainsAny(input.Email, "\r\n") || !validName(input.Name) || !validRole(input.Role) || (input.Role == "student" && input.StudentID == "") || (input.Role == "admin" && input.StudentID != "") {
+	if err != nil || address.Address != input.Email || len(input.Email) > 254 || strings.ContainsAny(input.Email, "\r\n") || !validName(input.Name) || !validRole(input.Role) || (input.Role == "student" && input.StudentID == "") || (isAdminRole(input.Role) && input.StudentID != "") {
 		fail(w, 422, "validation_error", "Provide a valid email, name, role and student link")
 		return
 	}

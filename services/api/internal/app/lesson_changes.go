@@ -31,7 +31,7 @@ const lessonChangeSelect = `SELECT r.id,b.id,b.student_id,st.name,r.original_cla
 	FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id
 	JOIN students st ON st.id=b.student_id JOIN class_sessions original ON original.id=r.original_class_id`
 
-const lessonChangeHistoryScope = `($1='admin' OR ($1='coach' AND original.coach_id=$2)
+const lessonChangeHistoryScope = `($1='admin' OR ($1='tier1_admin' AND EXISTS (SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$2 AND aca.coach_user_id=original.coach_id)) OR ($1='coach' AND original.coach_id=$2)
 	OR ($1='parent' AND EXISTS (SELECT 1 FROM student_access sa WHERE sa.student_id=b.student_id AND sa.user_id=$2 AND sa.kind='guardian')))`
 
 func scanLessonChange(row pgx.Row) (LessonChange, error) {
@@ -51,7 +51,7 @@ func (a *API) lessonChangeRoutes(mux *http.ServeMux) {
 }
 
 func (a *API) listLessonChanges(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "coach" && s.User.Role != "admin" {
+	if s.User.Role != "parent" && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian, coach or administrator access is required")
 		return
 	}
@@ -99,7 +99,7 @@ func (a *API) listLessonChanges(w http.ResponseWriter, r *http.Request, s Sessio
 }
 
 func (a *API) getLessonChange(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "coach" && s.User.Role != "admin" {
+	if s.User.Role != "parent" && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian, coach or administrator access is required")
 		return
 	}
@@ -491,7 +491,7 @@ func (a *API) decideLessonChange(w http.ResponseWriter, r *http.Request, s Sessi
 }
 
 func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s Session, notifyRequester bool) {
-	if s.User.Role != "coach" && s.User.Role != "admin" {
+	if s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "The original class coach decides lesson changes")
 		return
 	}
@@ -532,7 +532,7 @@ func (a *API) saveLessonChangeDecision(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	id := r.PathValue("id")
-	x, err := scanLessonChange(tx.QueryRow(ctx, lessonChangeSelect+" WHERE r.id=$1 AND (original.coach_id=$2 OR $3='admin') FOR UPDATE OF r,original", id, s.User.ID, s.User.Role))
+	x, err := scanLessonChange(tx.QueryRow(ctx, lessonChangeSelect+" WHERE r.id=$1 AND (original.coach_id=$2 OR $3='admin' OR ($3='tier1_admin' AND EXISTS (SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$2 AND aca.coach_user_id=original.coach_id))) FOR UPDATE OF r,original", id, s.User.ID, s.User.Role))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Lesson change request not found")
 		return

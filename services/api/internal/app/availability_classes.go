@@ -20,7 +20,7 @@ type AvailabilityClassInput struct {
 }
 
 func (a *API) createAvailabilityClass(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var input AvailabilityClassInput
@@ -45,7 +45,7 @@ func (a *API) createAvailabilityClass(w http.ResponseWriter, r *http.Request, s 
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	var classID string
@@ -75,6 +75,9 @@ func (a *API) createAvailabilityClass(w http.ResponseWriter, r *http.Request, s 
 	}
 	if err != nil {
 		internal(w, err)
+		return
+	}
+	if !a.coachInAdminScope(w, r, s, tx, slot.CoachID) {
 		return
 	}
 	if slot.Version != input.AvailabilityVersion {

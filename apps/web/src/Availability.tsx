@@ -35,7 +35,7 @@ export default function Availability({ role, csrfToken, expired, t }: ProtectedP
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const admin = role === 'admin';
+  const admin = role === 'admin' || role === 'tier1_admin';
   const headers = { 'X-CSRF-Token': csrfToken };
   async function load() {
     const current = ++sequence.current;

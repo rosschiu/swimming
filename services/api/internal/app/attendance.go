@@ -77,7 +77,7 @@ type attendanceTarget struct {
 // beginAttendance serialises attendance writes with bookings, lesson changes and expiry, rechecking the actor.
 func (a *API) beginAttendance(w http.ResponseWriter, r *http.Request, s Session) (pgx.Tx, attendanceTarget, bool) {
 	var target attendanceTarget
-	if s.User.Role != "admin" && s.User.Role != "coach" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "coach" {
 		fail(w, 403, "forbidden", "Class coach or administrator access is required")
 		return nil, target, false
 	}
@@ -113,7 +113,7 @@ func (a *API) beginAttendance(w http.ResponseWriter, r *http.Request, s Session)
 		FROM class_sessions c CROSS JOIN lesson_settings ls
 		JOIN bookings b ON b.id=$2 AND b.status='reserved'
 		LEFT JOIN booking_attendance ba ON ba.booking_id=b.id
-		WHERE c.id=$1 AND b.class_id=c.id AND ($3='admin' OR c.coach_id=$4)
+		WHERE c.id=$1 AND b.class_id=c.id AND ($3='admin' OR ($3='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$4 AND aca.coach_user_id=c.coach_id)) OR c.coach_id=$4)
 		FOR UPDATE OF c,b FOR SHARE OF ls`, r.PathValue("id"), r.PathValue("bookingId"), s.User.Role, s.User.ID).Scan(fields...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return deny(404, "not_found", "Booking not found")
@@ -404,7 +404,7 @@ func respondAttendance(w http.ResponseWriter, r *http.Request, tx pgx.Tx, s Sess
 		return
 	}
 	attendance := current.value()
-	if s.User.Role == "admin" {
+	if isAdminRole(s.User.Role) {
 		attendance.Evidence = &evidence
 	}
 	financeCommit(w, r, tx, 200, attendance)

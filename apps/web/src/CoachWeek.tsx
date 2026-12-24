@@ -46,7 +46,8 @@ export default function CoachWeek({
   const [level, setLevel] = useState('');
   const [available, setAvailable] = useState(false);
 
-  const staff = role === 'admin' || role === 'coach';
+  const isAdmin = role === 'admin' || role === 'tier1_admin';
+  const staff = isAdmin || role === 'coach';
   const sessions = classes.filter(c => !c.cancelledAt && (!level || c.level === level)
     && (!available || (c.reserved !== undefined && c.reserved < c.capacity)))
     .map(c => ({ c, day: hkDate(new Date(c.startsAt)), time: hkTime(c.startsAt) }));
@@ -138,7 +139,7 @@ export default function CoachWeek({
           {selectedVacancy && <span className={`tag tag-vacancy-${selectedVacancy.status}`}>{selectedVacancy.remaining}/{selectedVacancy.capacity} · {vacancyLabel(selectedVacancy, t)}</span>}
           {selectedBooking && <span className={`tag ${selectedBooking.isMakeup ? 'tag-makeup' : 'tag-regular'}`}>{selectedBooking.isMakeup ? t('Make-up class', '補堂') : t('Regular class', '原班')}</span>}
         </div>
-        {role === 'admin' && <div className="heading-actions section-gap">
+        {isAdmin && <div className="heading-actions section-gap">
           {onEdit && !selected.cancelledAt && <button type="button" className="outline" onClick={() => { closeSession(); onEdit(selected); }}>{t('Edit', '編輯')}</button>}
           {onSubstitute && !selected.cancelledAt && Date.parse(selected.startsAt) > Date.now() && <button type="button" className="outline" onClick={() => { closeSession(); onSubstitute(selected); }}>{t('Substitute coach', '代課教練')}</button>}
           {onCancelImpact && <button type="button" className="outline" onClick={() => { closeSession(); onCancelImpact(selected); }}>{t('Review cancellation impact', '檢視取消課堂影響')}</button>}

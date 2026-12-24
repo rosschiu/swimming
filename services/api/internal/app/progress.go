@@ -73,7 +73,7 @@ func (a *API) progressAccess(w http.ResponseWriter, r *http.Request, s Session, 
 		fail(w, 401, "unauthenticated", "Sign in again")
 		return false
 	}
-	if write && s.User.Role != "admin" && s.User.Role != "coach" {
+	if write && !isAdminRole(s.User.Role) && s.User.Role != "coach" {
 		fail(w, 403, "forbidden", "Coach or administrator access is required")
 		return false
 	}

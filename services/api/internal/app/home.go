@@ -105,11 +105,11 @@ func (a *API) getHome(w http.ResponseWriter, r *http.Request, s Session) {
 				(SELECT count(*)`+notificationJoin+` WHERE `+notificationScope+` AND n.read_at IS NULL)`, s.User.ID, s.User.Role).
 				Scan(&home.PendingLessonChanges, &home.UnreadNotifications)
 		}
-	case "admin":
-		home.Classes, err = homeClasses(ctx, tx, "c.ends_at>$1 AND c.starts_at<$2 AND c.cancelled_at IS NULL", today, today.AddDate(0, 0, 1))
+	case "admin", "tier1_admin":
+		home.Classes, err = homeClasses(ctx, tx, "c.ends_at>$1 AND c.starts_at<$2 AND c.cancelled_at IS NULL AND ($3='admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$4 AND aca.coach_user_id=c.coach_id))", today, today.AddDate(0, 0, 1), s.User.Role, s.User.ID)
 		if err == nil {
 			var queue AdminActionQueue
-			err = tx.QueryRow(ctx, actionQueueCounts+" FROM users WHERE id=$1", s.User.ID, now).Scan(queue.fields()...)
+			err = tx.QueryRow(ctx, actionQueueCounts+" FROM users WHERE id=$1", s.User.ID, now, s.User.Role).Scan(queue.fields()...)
 			home.ActionQueue = &queue
 			home.PendingLessonChanges = queue.PendingLessonChanges
 		}

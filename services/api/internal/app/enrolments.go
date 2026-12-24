@@ -47,7 +47,7 @@ type enrolmentInput struct {
 }
 
 func (a *API) createEnrolment(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "admin" {
+	if s.User.Role != "parent" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian or administrator access is required")
 		return
 	}
@@ -70,7 +70,7 @@ func (a *API) createEnrolment(w http.ResponseWriter, r *http.Request, s Session)
 		fail(w, 422, "validation_error", "Renewal requires the source package and current fixed enrolment and booking validity versions")
 		return
 	}
-	if s.User.Role != "admin" && in.OverrideReason != "" {
+	if !isAdminRole(s.User.Role) && in.OverrideReason != "" {
 		fail(w, 403, "forbidden", "Only administrators may override a swimming level mismatch")
 		return
 	}

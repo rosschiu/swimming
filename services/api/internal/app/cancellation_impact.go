@@ -47,8 +47,7 @@ type cancellationImpact struct {
 }
 
 func (a *API) getCancellationImpact(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "admin" {
-		fail(w, 403, "forbidden", "Administrator access is required")
+	if !anyAdmin(w, s) {
 		return
 	}
 	section := r.URL.Query().Get("section")
@@ -73,7 +72,7 @@ func (a *API) getCancellationImpact(w http.ResponseWriter, r *http.Request, s Se
 		Requests:   []cancellationImpactRequest{},
 	}
 	var err error
-	result.Lesson, err = scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1", id))
+	result.Lesson, err = scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1 AND ($2='admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id))", id, s.User.Role, s.User.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
 		return

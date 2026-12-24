@@ -65,7 +65,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow }: Protec
   const [capacity, setCapacity] = useState(6);
   const regions = regionNames(t);
   const weekdays = [t('Monday', '星期一'), t('Tuesday', '星期二'), t('Wednesday', '星期三'), t('Thursday', '星期四'), t('Friday', '星期五'), t('Saturday', '星期六'), t('Sunday', '星期日')];
-  const admin = role === 'admin';
+  const admin = role === 'admin' || role === 'tier1_admin';
 
   const [closures, setClosures] = useState<PoolClosure[]>([]);
   const [first, last] = loadedRange.split('–');

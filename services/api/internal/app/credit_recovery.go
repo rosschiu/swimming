@@ -60,13 +60,16 @@ func (a *API) creditHistoryTx(w http.ResponseWriter, r *http.Request, s Session)
 		fail(w, 401, "unauthenticated", "Sign in again")
 		return nil, false
 	}
-	if s.User.Role != "admin" && s.User.Role != "parent" && s.User.Role != "coach" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "parent" && s.User.Role != "coach" {
 		tx.Rollback(r.Context())
 		fail(w, 403, "forbidden", "Guardian, assigned coach or administrator access is required")
 		return nil, false
 	}
 	var scoped bool
-	err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM students st WHERE st.id=$1 AND ($2='admin' OR EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind=CASE $2 WHEN 'parent' THEN 'guardian' WHEN 'coach' THEN 'coach' END)))", r.PathValue("id"), s.User.Role, s.User.ID).Scan(&scoped)
+	err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM students st WHERE st.id=$1 AND ($2='admin' OR ($2='tier1_admin' AND ("+
+		"EXISTS(SELECT 1 FROM student_access sa JOIN admin_coach_assignments aca ON aca.coach_user_id=sa.user_id WHERE sa.student_id=st.id AND sa.kind='coach' AND aca.admin_user_id=$3) "+
+		"OR EXISTS(SELECT 1 FROM bookings b JOIN class_sessions cs ON cs.id=b.class_id JOIN admin_coach_assignments aca ON aca.coach_user_id=cs.coach_id WHERE b.student_id=st.id AND aca.admin_user_id=$3)"+
+		")) OR EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind=CASE $2 WHEN 'parent' THEN 'guardian' WHEN 'coach' THEN 'coach' END)))", r.PathValue("id"), s.User.Role, s.User.ID).Scan(&scoped)
 	if err != nil {
 		tx.Rollback(r.Context())
 		internal(w, err)
@@ -96,7 +99,7 @@ func (a *API) creditHistory(w http.ResponseWriter, r *http.Request, s Session) {
 			ID: p.ID, SourcePackageID: p.SourcePackageID, Complimentary: p.GrantID != nil && !p.Migrated, Migrated: p.Migrated, Credits: p.Credits, ExpiresOn: p.ExpiresOn,
 			Available: p.Available, Reserved: p.Reserved, Consumed: p.Consumed, Expired: p.Expired, Movements: p.Movements,
 		}
-		if s.User.Role == "parent" || s.User.Role == "admin" {
+		if s.User.Role == "parent" || isAdminRole(s.User.Role) {
 			item.PurchaseID, item.OfferID = p.PurchaseID, p.OfferID
 		}
 		items = append(items, item)
@@ -139,7 +142,7 @@ func scanRecovery(row pgx.Row) (CreditRecovery, error) {
 	return x, err
 }
 func (a *API) recoverCredits(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "coach" && s.User.Role != "admin" {
+	if s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Only assigned coaches and administrators recover expired credits")
 		return
 	}

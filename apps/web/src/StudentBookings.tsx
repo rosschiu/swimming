@@ -12,7 +12,7 @@ import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtec
 
 type StudentBooking = components['schemas']['StudentBooking'];
 type Follow = (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
-type BookingProps = ProtectedProps & { studentId: string; role: 'admin' | 'parent' | 'student'; follow?: Follow };
+type BookingProps = ProtectedProps & { studentId: string; role: 'admin' | 'tier1_admin' | 'parent' | 'student'; follow?: Follow };
 
 function upcomingEnd(from: string) {
   return shiftHkDate(from, 92);
@@ -20,7 +20,7 @@ function upcomingEnd(from: string) {
 
 export default function StudentBookings({ student, expired, t, csrfToken, role, onBooked, follow }: ProtectedProps & {
   student: Student;
-  role: 'admin' | 'parent' | 'student';
+  role: 'admin' | 'tier1_admin' | 'parent' | 'student';
   onBooked: () => void;
   follow?: Follow;
 }) {
@@ -65,8 +65,8 @@ export default function StudentBookings({ student, expired, t, csrfToken, role, 
     <h2 id={`${id}-title`}>{t('Booked lessons', '已預約課堂')}</h2>
     <p className="muted">{t('All dates and times are Hong Kong time.', '所有日期及時間均為香港時間。')}</p>
     {role !== 'student' && <>
-      <BookingForm student={student} admin={role === 'admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={startsAt => refreshBookings([startsAt])}/>
-      <EnrolmentForm student={student} admin={role === 'admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={refreshBookings}/>
+      <BookingForm student={student} admin={role === 'admin' || role === 'tier1_admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={startsAt => refreshBookings([startsAt])}/>
+      <EnrolmentForm student={student} admin={role === 'admin' || role === 'tier1_admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={refreshBookings}/>
     </>}
     <div className="week-tabs student-week-tabs">
       <button type="button" aria-pressed={mode === 'week'} onClick={() => setMode('week')}>{t('Week', '週曆')}</button>
@@ -262,7 +262,7 @@ function BookingResults({ studentId, role, mode, follow, csrfToken, expired, t, 
 export function MakeupSessionPanel({ booking, currentStudentId, role, follow, t, onClose }: {
   booking: StudentBooking;
   currentStudentId: string;
-  role?: 'admin' | 'coach' | 'parent' | 'student';
+  role?: 'admin' | 'tier1_admin' | 'coach' | 'parent' | 'student';
   follow?: Follow;
   t: ProtectedProps['t'];
   onClose?: () => void;
@@ -272,7 +272,7 @@ export function MakeupSessionPanel({ booking, currentStudentId, role, follow, t,
   const makeupStudents = students.filter(st => st.isMakeup);
   const vacancy = classVacancy({ capacity: booking.class.capacity, reserved: students.length || booking.class.reserved });
   const startDay = hkDate(new Date(booking.class.startsAt));
-  const canLinkAll = role === 'admin' || role === 'coach';
+  const canLinkAll = role === 'admin' || role === 'tier1_admin' || role === 'coach';
 
   return <section className="panel makeup-session-panel section-gap" aria-label={t('Make-up session students', '補堂課堂學生')}>
     <div className="week-detail-bar">

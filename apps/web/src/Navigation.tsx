@@ -21,15 +21,16 @@ export function useCompactLayout() {
 }
 
 function items(role: Role, unread: number, t: Translate): Item[] {
+  const isAdmin = role === 'admin' || role === 'tier1_admin';
   const list: Item[] = [{ view: 'home', label: t('Home', '主頁'), tab: role === 'coach' ? t('Today', '今日') : t('Home', '主頁') }];
-  if (role !== 'admin') list.push({ view: 'notifications', label: `${t('Notifications', '通知')} (${unread})`, tab: t('Inbox', '通知'), badge: unread });
+  if (!isAdmin) list.push({ view: 'notifications', label: `${t('Notifications', '通知')} (${unread})`, tab: t('Inbox', '通知'), badge: unread });
   if (role === 'admin') list.push({ view: 'deliveries', label: t('Notification deliveries', '通知寄送') });
   list.push({ view: 'students', label: t(role === 'parent' ? 'My children' : role === 'student' ? 'My profile' : 'Students', role === 'parent' ? '我的子女' : role === 'student' ? '我的資料' : '學員'),
-    tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : role === 'admin' ? t('Students', '學員') : undefined });
-  if (role !== 'student') list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || role === 'admin' ? t('Requests', '申請') : undefined });
+    tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : isAdmin ? t('Students', '學員') : undefined });
+  if (role !== 'student') list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || isAdmin ? t('Requests', '申請') : undefined });
   list.push({ view: 'schedule', label: t('Schedule', '時間表'), tab: role !== 'parent' ? t(role === 'student' ? 'Classes' : 'Schedule', role === 'student' ? '課堂' : '時間表') : undefined });
-  if (role === 'admin' || role === 'parent') list.push({ view: 'packages', label: t('Packages and payments', '套票及付款'), tab: role === 'parent' ? t('Packages', '套票') : undefined });
-  if (role === 'admin' || role === 'coach') list.push({ view: 'availability', label: t('Availability', '可授課時間') });
+  if (isAdmin || role === 'parent') list.push({ view: 'packages', label: t('Packages and payments', '套票及付款'), tab: role === 'parent' ? t('Packages', '套票') : undefined });
+  if (isAdmin || role === 'coach') list.push({ view: 'availability', label: t('Availability', '可授課時間') });
   if (role === 'admin') list.push({ view: 'setup', label: t('School setup', '學校設定') }, { view: 'accounts', label: t('Accounts', '帳戶') }, { view: 'audit', label: t('Audit history', '操作紀錄') });
   return list;
 }

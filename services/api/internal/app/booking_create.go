@@ -47,7 +47,7 @@ func bookingPackageCoversLesson(rule string, class ClassSession, expiry *time.Ti
 }
 
 func (a *API) createBooking(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "admin" && s.User.Role != "student" {
+	if s.User.Role != "parent" && !isAdminRole(s.User.Role) && s.User.Role != "student" {
 		fail(w, 403, "forbidden", "Student, guardian or administrator access is required")
 		return
 	}
@@ -63,7 +63,7 @@ func (a *API) createBooking(w http.ResponseWriter, r *http.Request, s Session) {
 		fail(w, 422, "validation_error", "Provide a class, class versions, credit package and valid request key and override reason")
 		return
 	}
-	if s.User.Role != "admin" && in.OverrideReason != "" {
+	if !isAdminRole(s.User.Role) && in.OverrideReason != "" {
 		fail(w, 403, "forbidden", "Only administrators may override a swimming level mismatch")
 		return
 	}
@@ -161,7 +161,7 @@ func (a *API) reserveBooking(ctx context.Context, tx pgx.Tx, w http.ResponseWrit
 		unavailable = func(code, message string) { fail(w, 409, code, message) }
 	}
 	booking := StudentBooking{StudentID: studentID}
-	class, err := scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1 FOR UPDATE OF c", in.ClassID))
+	class, err := scanClass(tx.QueryRow(ctx, "SELECT "+classColumns+classJoin+" WHERE c.id=$1 AND ($2<>'tier1_admin' OR EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=c.coach_id)) FOR UPDATE OF c", in.ClassID, s.User.Role, s.User.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Class not found")
 		return StudentBooking{}, false

@@ -67,6 +67,7 @@ func New(cfg Config, db *pgxpool.Pool) http.Handler {
 		respond(w, 200, map[string]string{"status": "ok"})
 	})
 	a.identityRoutes(mux)
+	a.tier1AdminRoutes(mux)
 	mux.HandleFunc("GET /api/v1/admin/action-queue", a.auth(a.getAdminActionQueue))
 	mux.HandleFunc("GET /api/v1/admin/missing-attendance", a.auth(a.listMissingAttendance))
 	a.financeRoutes(mux)
@@ -330,7 +331,7 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request, s Session) {
 	w.WriteHeader(204)
 }
 
-const studentScope = "($1='admin' OR EXISTS(SELECT 1 FROM student_access sa WHERE sa.student_id=st.id AND sa.user_id=$2 AND sa.kind=CASE $1 WHEN 'parent' THEN 'guardian' WHEN 'coach' THEN 'coach' WHEN 'student' THEN 'self' END))"
+const studentScope = "($1='admin' OR ($1='tier1_admin' AND " + tier1CoachStudentPredicate + ") OR EXISTS(SELECT 1 FROM student_access sa WHERE sa.student_id=st.id AND sa.user_id=$2 AND sa.kind=CASE $1 WHEN 'parent' THEN 'guardian' WHEN 'coach' THEN 'coach' WHEN 'student' THEN 'self' END))"
 
 func (a *API) listStudents(w http.ResponseWriter, r *http.Request, s Session) {
 	rows, err := a.db.Query(r.Context(), "SELECT st.id,st.name,st.level,st.version FROM students st WHERE "+studentScope+" ORDER BY st.name,st.id", s.User.Role, s.User.ID)

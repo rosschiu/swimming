@@ -5,6 +5,7 @@ import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtec
 
 type Summary = components['schemas']['AdminActionQueue'];
 type Props = Pick<ProtectedProps, 'expired' | 't'> & {
+  superAdmin?: boolean;
   follow: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
 };
 
@@ -13,7 +14,7 @@ const purchases: Route = { view: 'packages' };
 const lessonChanges: Route = { view: 'lesson-changes', lessonChangeStatus: 'pending' };
 const deliveries: Route = { view: 'deliveries', deliveryStatus: 'failed' };
 
-export default function AdminActionQueue({ expired, t, follow }: Props) {
+export default function AdminActionQueue({ superAdmin = true, expired, t, follow }: Props) {
   const api = useProtectedRequest(expired);
   const [summary, setSummary] = useState<Summary | 'error' | null>(null);
 
@@ -39,8 +40,8 @@ export default function AdminActionQueue({ expired, t, follow }: Props) {
         <ul className="link-list">
           <li><a aria-describedby="action-queue-purchases" href={routePath(purchases)} onClick={event => follow(event, purchases)}>{t('Purchases awaiting expiry', '待設定到期日的購買')}</a>
             <strong id="action-queue-purchases">{summary.purchasesAwaitingExpiry}</strong></li>
-          <li><a aria-describedby="action-queue-deliveries" href={routePath(deliveries)} onClick={event => follow(event, deliveries)}>{t('Failed email deliveries', '電郵寄送失敗')}</a>
-            <strong id="action-queue-deliveries">{summary.failedEmailDeliveries}</strong></li>
+          {superAdmin && <li><a aria-describedby="action-queue-deliveries" href={routePath(deliveries)} onClick={event => follow(event, deliveries)}>{t('Failed email deliveries', '電郵寄送失敗')}</a>
+            <strong id="action-queue-deliveries">{summary.failedEmailDeliveries}</strong></li>}
           <li><a aria-describedby="action-queue-lesson-changes" href={routePath(lessonChanges)} onClick={event => follow(event, lessonChanges)}>{t('Pending lesson change requests', '待處理的調課申請')}</a>
             <strong id="action-queue-lesson-changes">{summary.pendingLessonChanges}</strong></li>
           <li><a aria-describedby="action-queue-missing-attendance" href={routePath(missingAttendance)} onClick={event => follow(event, missingAttendance)}>{t('Classes with missing attendance', '缺少出席記錄的課堂')}</a>

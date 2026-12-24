@@ -116,8 +116,8 @@ export default function Home({ expired, t, name, follow }: Props) {
       </RouteLink>}
       <section className="home-card" aria-labelledby="coach-lessons"><h2 id="coach-lessons">{t('Your lessons', '你的課堂')}</h2><ClassList classes={summary.classes} admin={false} follow={follow} t={t}/></section>
     </>}
-    {summary.role === 'admin' && <>
-      <AdminActionQueue expired={expired} t={t} follow={follow}/>
+    {(summary.role === 'admin' || summary.role === 'tier1_admin') && <>
+      <AdminActionQueue superAdmin={summary.role === 'admin'} expired={expired} t={t} follow={follow}/>
       <section className="home-card section-gap" aria-labelledby="today-lessons"><h2 id="today-lessons">{t('Today’s lessons', '今日課堂')}</h2><ClassList classes={summary.classes} admin follow={follow} t={t}/></section>
     </>}
   </div>;

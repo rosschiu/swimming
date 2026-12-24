@@ -29,7 +29,7 @@ func (a *API) substitutionRoutes(mux *http.ServeMux) {
 // substituteCoach moves one upcoming occurrence to another coach. Bookings, times, venue, capacity and credits are
 // untouched; roster and pending-change decisions follow the class's current coach, so access moves with it.
 func (a *API) substituteCoach(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var in struct {
@@ -58,7 +58,7 @@ func (a *API) substituteCoach(w http.ResponseWriter, r *http.Request, s Session)
 		internal(w, err)
 		return
 	}
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	classID := r.PathValue("id")
@@ -85,6 +85,9 @@ func (a *API) substituteCoach(w http.ResponseWriter, r *http.Request, s Session)
 	}
 	if err != nil {
 		internal(w, err)
+		return
+	}
+	if !a.coachInAdminScope(w, r, s, tx, before.CoachID) || !a.coachInAdminScope(w, r, s, tx, in.CoachID) {
 		return
 	}
 	now := a.now().UTC().Truncate(time.Microsecond)

@@ -41,7 +41,7 @@ func (a *API) availabilityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/settings/availability", a.auth(a.updateAvailabilitySettings))
 }
 func availabilityReader(w http.ResponseWriter, s Session) bool {
-	if s.User.Role != "admin" && s.User.Role != "coach" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "coach" {
 		fail(w, 403, "forbidden", "Coach or administrator access is required")
 		return false
 	}
@@ -147,7 +147,7 @@ func (a *API) listAvailability(w http.ResponseWriter, r *http.Request, s Session
 		return
 	}
 	now := a.now()
-	rows, err := tx.Query(r.Context(), "SELECT "+availabilityColumns+availabilityJoin+" WHERE a.starts_at>=$1 AND a.starts_at<$2 AND ($3='admin' OR a.coach_id=$4) AND ($5='' OR a.coach_id=$5) AND ($6='' OR a.venue_id=$6) AND ($7='' OR a.status=$7) ORDER BY a.starts_at,a.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), status)
+	rows, err := tx.Query(r.Context(), "SELECT "+availabilityColumns+availabilityJoin+" WHERE a.starts_at>=$1 AND a.starts_at<$2 AND ($3='admin' OR ($3='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$4 AND aca.coach_user_id=a.coach_id)) OR a.coach_id=$4) AND ($5='' OR a.coach_id=$5) AND ($6='' OR a.venue_id=$6) AND ($7='' OR a.status=$7) ORDER BY a.starts_at,a.id", start, end, s.User.Role, s.User.ID, r.URL.Query().Get("coachId"), r.URL.Query().Get("venueId"), status)
 	if err != nil {
 		internal(w, err)
 		return
@@ -179,7 +179,7 @@ func (a *API) getAvailability(w http.ResponseWriter, r *http.Request, s Session)
 		return
 	}
 	defer tx.Rollback(r.Context())
-	x, err := scanAvailability(tx.QueryRow(r.Context(), "SELECT "+availabilityColumns+availabilityJoin+" WHERE a.id=$1 AND ($2='admin' OR a.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID))
+	x, err := scanAvailability(tx.QueryRow(r.Context(), "SELECT "+availabilityColumns+availabilityJoin+" WHERE a.id=$1 AND ($2='admin' OR ($2='tier1_admin' AND EXISTS(SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$3 AND aca.coach_user_id=a.coach_id)) OR a.coach_id=$3)", r.PathValue("id"), s.User.Role, s.User.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Availability not found")
 		return

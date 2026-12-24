@@ -30,7 +30,7 @@ func (a *API) creditGrantRoutes(mux *http.ServeMux) {
 // grantCredits creates a separate complimentary package under the current school policy. It works for students
 // without purchases, creates no purchase or receipt, and is not offered as a paid renewal package.
 func (a *API) grantCredits(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var in struct {
@@ -60,10 +60,13 @@ func (a *API) grantCredits(w http.ResponseWriter, r *http.Request, s Session) {
 		internal(w, err)
 		return
 	}
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	studentID := r.PathValue("id")
+	if !financeScope(w, r, s, tx, studentID) {
+		return
+	}
 	request, _ := json.Marshal(map[string]any{"studentId": studentID, "credits": in.Credits, "expiresOn": in.ExpiresOn, "reason": in.Reason})
 	var replay string
 	var same bool

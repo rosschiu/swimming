@@ -26,7 +26,7 @@ export default function ProgressNotes({ studentId, role, csrfToken, expired, t }
   const [correction, setCorrection] = useState('');
   const [reason, setReason] = useState('');
   const [needsReview, setNeedsReview] = useState(false);
-  const canCreate = role === 'admin' || role === 'coach';
+  const canCreate = role === 'admin' || role === 'tier1_admin' || role === 'coach';
   const lessonTime = (value: string) => new Date(value).toLocaleString(undefined, { timeZone: 'Asia/Hong_Kong', hour12: false, dateStyle: 'medium', timeStyle: 'short' });
   const time = (value: string) => new Date(value).toLocaleString(undefined, { timeZone: 'Asia/Hong_Kong', hour12: false });
   async function load() {

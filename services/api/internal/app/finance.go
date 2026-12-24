@@ -165,7 +165,7 @@ func (a *API) financeTx(w http.ResponseWriter, r *http.Request, s Session) (pgx.
 		fail(w, 401, "unauthenticated", "Sign in again")
 		return nil, false
 	}
-	if s.User.Role != "admin" && s.User.Role != "parent" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "parent" {
 		tx.Rollback(r.Context())
 		fail(w, 403, "forbidden", "Guardian or administrator access is required")
 		return nil, false
@@ -174,7 +174,10 @@ func (a *API) financeTx(w http.ResponseWriter, r *http.Request, s Session) (pgx.
 }
 func financeScope(w http.ResponseWriter, r *http.Request, s Session, tx pgx.Tx, student string) bool {
 	var ok bool
-	err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM students st WHERE st.id=$1 AND ($2='admin' OR EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind='guardian')))", student, s.User.Role, s.User.ID).Scan(&ok)
+	err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM students st WHERE st.id=$1 AND ($2='admin' OR ($2='tier1_admin' AND ("+
+		"EXISTS(SELECT 1 FROM student_access sa JOIN admin_coach_assignments aca ON aca.coach_user_id=sa.user_id WHERE sa.student_id=st.id AND sa.kind='coach' AND aca.admin_user_id=$3) "+
+		"OR EXISTS(SELECT 1 FROM bookings b JOIN class_sessions cs ON cs.id=b.class_id JOIN admin_coach_assignments aca ON aca.coach_user_id=cs.coach_id WHERE b.student_id=st.id AND aca.admin_user_id=$3)"+
+		")) OR EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind='guardian')))", student, s.User.Role, s.User.ID).Scan(&ok)
 	if err != nil {
 		internal(w, err)
 		return false
@@ -411,8 +414,8 @@ func (a *API) createPurchase(w http.ResponseWriter, r *http.Request, s Session) 
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if s.User.Role != "parent" {
-		fail(w, 403, "forbidden", "Only guardians create purchases")
+	if s.User.Role != "parent" && !isAdminRole(s.User.Role) {
+		fail(w, 403, "forbidden", "Only guardians or administrators create purchases")
 		return
 	}
 	if !financeScope(w, r, s, tx, r.PathValue("id")) {
@@ -522,7 +525,7 @@ func (a *API) listPurchases(w http.ResponseWriter, r *http.Request, s Session) {
 	defer tx.Rollback(r.Context())
 	student := r.PathValue("id")
 	if student == "" {
-		if !admin(w, s) {
+		if !anyAdmin(w, s) {
 			return
 		}
 	} else if !financeScope(w, r, s, tx, student) {
@@ -533,7 +536,10 @@ func (a *API) listPurchases(w http.ResponseWriter, r *http.Request, s Session) {
 		fail(w, 422, "validation_error", "Unknown purchase status")
 		return
 	}
-	rows, err := tx.Query(r.Context(), "SELECT id FROM purchases WHERE ($1='' OR student_id=$1) AND ($2='' OR status=$2) ORDER BY created_at DESC,id", student, status)
+	rows, err := tx.Query(r.Context(), "SELECT p.id FROM purchases p JOIN students st ON st.id=p.student_id WHERE ($1='' OR p.student_id=$1) AND ($2='' OR p.status=$2) AND ($3='admin' OR ($3='tier1_admin' AND ("+
+		"EXISTS(SELECT 1 FROM student_access sa JOIN admin_coach_assignments aca ON aca.coach_user_id=sa.user_id WHERE sa.student_id=st.id AND sa.kind='coach' AND aca.admin_user_id=$4) "+
+		"OR EXISTS(SELECT 1 FROM bookings b JOIN class_sessions cs ON cs.id=b.class_id JOIN admin_coach_assignments aca ON aca.coach_user_id=cs.coach_id WHERE b.student_id=st.id AND aca.admin_user_id=$4)"+
+		")) OR $3='parent') ORDER BY p.created_at DESC,p.id", student, status, s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return
@@ -571,7 +577,7 @@ func (a *API) assignPurchaseExpiry(w http.ResponseWriter, r *http.Request, s Ses
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if !a.currentAdminAccess(w, r, s, tx) {
+	if !a.currentAnyAdminAccess(w, r, s, tx) {
 		return
 	}
 	var in struct {
@@ -886,7 +892,7 @@ func (a *API) loadStudentCredits(ctx context.Context, tx pgx.Tx, studentID strin
 
 // confirmPayment records an offline payment against the reviewed purchase terms.
 func (a *API) confirmPayment(w http.ResponseWriter, r *http.Request, s Session) {
-	if !admin(w, s) {
+	if !anyAdmin(w, s) {
 		return
 	}
 	var in struct {
