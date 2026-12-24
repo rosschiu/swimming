@@ -82,7 +82,7 @@ function ClassList({ classes, admin, follow, t }: { classes: HomeClass[]; admin:
       <RouteLink className="class-row" to={{ view: 'schedule', classId: item.class.id }} follow={follow}>
         <span className="class-time">{lessonTime(item.class)}</span>
         <span className="class-body"><strong>{item.class.classTypeName}</strong><span className="muted">{item.class.venueName}{admin ? ` · ${item.class.coachName}` : ''}</span></span>
-        <span className="class-count">{t(`${item.booked} booked`, `${item.booked} 人`)}{item.unmarked > 0 && new Date(item.class.startsAt) <= new Date() && <span className="chip">{t(`${item.unmarked} to mark`, `${item.unmarked} 待點名`)}</span>}</span>
+        <span className="class-count"><span className="count-pill">{t(`${item.booked} booked`, `${item.booked} 人`)}</span>{item.unmarked > 0 && new Date(item.class.startsAt) <= new Date() && <span className="chip">{t(`${item.unmarked} to mark`, `${item.unmarked} 待點名`)}</span>}</span>
       </RouteLink>
     </li>;
   })}</ul>;

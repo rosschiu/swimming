@@ -40,6 +40,26 @@ type Props = {
   onLanguage: () => void; onSignOut: () => void;
 };
 
+function TabIcon({ view }: { view: View | 'more' }) {
+  const common = { className: 'tab-icon', width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
+  switch (view) {
+    case 'home':
+      return <svg {...common}><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>;
+    case 'schedule':
+      return <svg {...common}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8.5 14h2M13.5 14h2M8.5 17.5h2"/></svg>;
+    case 'lesson-changes':
+      return <svg {...common}><path d="M7 7h11l-3-3M17 17H6l3 3"/><path d="M18 7v4M6 17v-4"/></svg>;
+    case 'notifications':
+      return <svg {...common}><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>;
+    case 'students':
+      return <svg {...common}><circle cx="9.5" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M17.2 14.8c2 .4 3.3 1.8 3.3 4.2"/></svg>;
+    case 'packages':
+      return <svg {...common}><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10.5h18"/><path d="M7.5 14.5h4"/></svg>;
+    default:
+      return <svg {...common}><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>;
+  }
+}
+
 export default function Navigation({ role, name, roleLabel, unread, view, compact, busy, t, follow, onLanguage, onSignOut }: Props) {
   const [more, setMore] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
@@ -83,10 +103,11 @@ export default function Navigation({ role, name, roleLabel, unread, view, compac
         const next: Route = { view: item.view };
         const active = view === item.view;
         return <a key={item.view} href={routePath(next)} className={active ? 'tab tab-active' : 'tab'} aria-current={active ? 'page' : undefined} onClick={event => follow(event, next)}>
+          <TabIcon view={item.view}/>
           <span>{item.tab}</span>{item.badge ? <span className="tab-badge" aria-label={t(`${item.badge} unread`, `${item.badge} 則未讀`)}>{item.badge}</span> : null}
         </a>;
       })}
-      <button ref={moreButton} className={moreActive || more ? 'tab tab-active' : 'tab'} aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}>{t('More', '更多')}</button>
+      <button ref={moreButton} className={moreActive || more ? 'tab tab-active' : 'tab'} aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}><TabIcon view="more"/><span>{t('More', '更多')}</span></button>
     </nav>
   </>;
 }
