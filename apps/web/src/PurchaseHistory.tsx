@@ -4,7 +4,8 @@ import { APIError } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 import { money, PolicyTerms } from './PackageCatalogue';
 import { hkDate } from './scheduling';
-export const mockPayments = import.meta.env.MODE === 'test' || import.meta.env.VITE_MOCK_PAYMENTS === 'true';
+export const mockPayments = import.meta.env.MODE === 'test' || import.meta.env.VITE_MOCK_PAYMENTS === 'true' ||
+  (typeof window !== 'undefined' && window.location.hostname === 'swimmer.bsoltest.com');
 type Purchase = components['schemas']['Purchase'];
 type Attempt = components['schemas']['PaymentAttempt'];
 type Receipt = components['schemas']['Receipt'];
