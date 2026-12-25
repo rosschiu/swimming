@@ -68,7 +68,7 @@ test('guardian and coach land on a phone home with the next lesson, credits and 
   await next.click();
   await expect(page).toHaveURL(`/students/${swimmer.id}/bookings/${booking.id}`);
 
-  for (const [label, path] of [['Children', '/students'], ['Packages', '/packages'], ['Home', '/home']] as const) {
+  for (const [label, path] of [['Children', '/students'], ['Resources', '/resources'], ['Classes', '/home']] as const) {
     await tabs(page).getByRole('link', { name: label }).click();
     await expect(page).toHaveURL(path);
     await expectNoSidewaysScroll(page);
@@ -82,7 +82,7 @@ test('guardian and coach land on a phone home with the next lesson, credits and 
   await expect(page.getByRole('region', { name: 'Booked lessons' })).toBeHidden();
   await expectNoSidewaysScroll(page);
   await tabs(page).getByRole('button', { name: 'More' }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Schedule' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Class catalogue' }).click();
   await expect(page).toHaveURL('/schedule');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectNoSidewaysScroll(page);

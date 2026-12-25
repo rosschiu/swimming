@@ -63,7 +63,7 @@ it('reports sign-in failure and keeps credentials available for correction', asy
 
 it.each(['parent', 'coach', 'student'] as const)('shows scoped read-only navigation for %s', async role => {
   mockAPI(role); const user = userEvent.setup(); render(<App />);
-  await user.click(await screen.findByRole('link', { name: /Amy Chan/ }));
+  if (role !== 'student') await user.click(await screen.findByRole('link', { name: /Amy Chan/ }));
   expect(await screen.findByRole('heading', { name: 'Amy Chan' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Add student' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit student' })).not.toBeInTheDocument();

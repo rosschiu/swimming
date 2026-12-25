@@ -1,13 +1,15 @@
 import type { MouseEvent } from 'react';
 import type { User } from './api';
 
-export type View = 'home' | 'students' | 'accounts' | 'audit' | 'schedule' | 'setup' | 'availability' | 'notifications' | 'deliveries' | 'packages' | 'lesson-changes' | 'missing-attendance';
+export type View = 'home' | 'students' | 'accounts' | 'audit' | 'schedule' | 'setup' | 'availability' | 'notifications' | 'deliveries' | 'packages' | 'lesson-changes' | 'missing-attendance' | 'resources' | 'email-preferences';
 export const deliveryStatuses = ['pending', 'leased', 'sent', 'retry', 'failed', 'suppressed'] as const;
 export type DeliveryStatus = typeof deliveryStatuses[number];
 export const setupSections = ['places', 'skills', 'availability', 'lessons', 'bookings'] as const;
 export type SetupSection = typeof setupSections[number];
-export type Route = { view: View; studentId?: string; bookingId?: string; auditEntityId?: string; classId?: string; deliveryStatus?: DeliveryStatus; setupSection?: SetupSection; lessonChangeStatus?: 'pending'; lessonChangeId?: string } | { view: 'unavailable' };
-const paths: Record<View, string> = { home: '/home', students: '/students', accounts: '/accounts', audit: '/audit', schedule: '/schedule', setup: '/setup', availability: '/availability', notifications: '/notifications', deliveries: '/notification-deliveries', packages: '/packages', 'lesson-changes': '/lesson-changes', 'missing-attendance': '/missing-attendance' };
+export const resourceCategories = ['contest_news', 'pools_districts', 'coach_team', 'forum_articles'] as const;
+export type ResourceCategory = typeof resourceCategories[number];
+export type Route = { view: View; studentId?: string; bookingId?: string; auditEntityId?: string; classId?: string; deliveryStatus?: DeliveryStatus; setupSection?: SetupSection; resourceCategory?: ResourceCategory; lessonChangeStatus?: 'pending'; lessonChangeId?: string } | { view: 'unavailable' };
+const paths: Record<View, string> = { home: '/home', students: '/students', accounts: '/accounts', audit: '/audit', schedule: '/schedule', setup: '/setup', availability: '/availability', notifications: '/notifications', deliveries: '/notification-deliveries', packages: '/packages', 'lesson-changes': '/lesson-changes', 'missing-attendance': '/missing-attendance', resources: '/resources', 'email-preferences': '/email-preferences' };
 
 export function parseRoute(path: string, search = ''): Route {
   if (path === paths.audit) {
@@ -16,6 +18,10 @@ export function parseRoute(path: string, search = ''): Route {
   if (path === paths.setup) {
     const section = new URLSearchParams(search).get('section');
     return { view: 'setup', setupSection: setupSections.find(value => value === section) };
+  }
+  if (path === paths.resources) {
+    const category = new URLSearchParams(search).get('category');
+    return { view: 'resources', resourceCategory: resourceCategories.find(value => value === category) };
   }
   if (path === paths.deliveries) {
     const status = new URLSearchParams(search).get('status');
@@ -49,6 +55,7 @@ export function routePath(route: Route): string {
   if (route.view === 'unavailable') return '/';
   if (route.view === 'audit' && route.auditEntityId) return `${paths.audit}?${new URLSearchParams({ entityId: route.auditEntityId })}`;
   if (route.view === 'setup' && route.setupSection) return `${paths.setup}?section=${route.setupSection}`;
+  if (route.view === 'resources' && route.resourceCategory) return `${paths.resources}?category=${route.resourceCategory}`;
   if (route.view === 'deliveries' && route.deliveryStatus) return `${paths.deliveries}?status=${route.deliveryStatus}`;
   if (route.view === 'lesson-changes' && route.studentId && route.lessonChangeId) return `/lesson-changes/${encodeURIComponent(route.studentId)}/${encodeURIComponent(route.lessonChangeId)}`;
   if (route.view === 'lesson-changes' && route.lessonChangeStatus) return `${paths['lesson-changes']}?status=pending`;
@@ -69,6 +76,8 @@ export function canView(route: Route, role: User['role']): boolean {
     case 'lesson-changes': return isAdmin || role === 'coach' || role === 'parent';
     case 'packages': return isAdmin || role === 'parent';
     case 'notifications': return role === 'parent' || role === 'student' || role === 'coach';
+    case 'email-preferences': return role === 'parent' || role === 'student';
+    case 'resources': return true;
     case 'availability': return isAdmin || role === 'coach';
     case 'missing-attendance': return isAdmin;
     case 'accounts': case 'audit': case 'setup': case 'deliveries': return role === 'admin';

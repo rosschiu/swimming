@@ -22,15 +22,26 @@ export function useCompactLayout() {
 
 function items(role: Role, unread: number, t: Translate): Item[] {
   const isAdmin = role === 'admin' || role === 'tier1_admin';
-  const list: Item[] = [{ view: 'home', label: t('Home', '主頁'), tab: role === 'coach' ? t('Today', '今日') : t('Home', '主頁') }];
+  const isFamily = role === 'student' || role === 'parent';
+  const list: Item[] = [{
+    view: 'home',
+    label: isFamily ? t('Classes', '課堂') : t('Home', '主頁'),
+    tab: role === 'coach' ? t('Today', '今日') : isFamily ? t('Classes', '課堂') : t('Home', '主頁'),
+  }];
   if (!isAdmin) list.push({ view: 'notifications', label: `${t('Notifications', '通知')} (${unread})`, tab: t('Inbox', '通知'), badge: unread });
   if (role === 'admin') list.push({ view: 'deliveries', label: t('Notification deliveries', '通知寄送') });
-  list.push({ view: 'students', label: t(role === 'parent' ? 'My children' : role === 'student' ? 'My profile' : 'Students', role === 'parent' ? '我的子女' : role === 'student' ? '我的資料' : '學員'),
-    tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : isAdmin ? t('Students', '學員') : undefined });
+  list.push({
+    view: 'students',
+    label: t(role === 'parent' ? 'Children & packages' : role === 'student' ? 'My profile' : 'Students', role === 'parent' ? '子女及套票' : role === 'student' ? '我的資料' : '學員'),
+    tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : isAdmin ? t('Students', '學員') : undefined,
+  });
+  if (isFamily) list.push({ view: 'resources', label: t('Resources', '資源'), tab: t('Resources', '資源') });
   if (role !== 'student') list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || isAdmin ? t('Requests', '申請') : undefined });
-  list.push({ view: 'schedule', label: t('Schedule', '時間表'), tab: role !== 'parent' ? t(role === 'student' ? 'Classes' : 'Schedule', role === 'student' ? '課堂' : '時間表') : undefined });
-  if (isAdmin || role === 'parent') list.push({ view: 'packages', label: t('Packages and payments', '套票及付款'), tab: role === 'parent' ? t('Packages', '套票') : undefined });
+  list.push({ view: 'schedule', label: isFamily ? t('Class catalogue', '課堂目錄') : t('Schedule', '時間表'), tab: isAdmin || role === 'coach' ? t('Schedule', '時間表') : undefined });
+  if (isAdmin) list.push({ view: 'packages', label: t('Packages and payments', '套票及付款') });
   if (isAdmin || role === 'coach') list.push({ view: 'availability', label: t('Availability', '可授課時間') });
+  if (!isFamily) list.push({ view: 'resources', label: t('Resources', '資源') });
+  if (isFamily) list.push({ view: 'email-preferences', label: t('Email shared teaching updates', '電郵通知設定') });
   if (role === 'admin') list.push({ view: 'setup', label: t('School setup', '學校設定') }, { view: 'accounts', label: t('Accounts', '帳戶') }, { view: 'audit', label: t('Audit history', '操作紀錄') });
   return list;
 }
@@ -41,10 +52,13 @@ type Props = {
   onLanguage: () => void; onSignOut: () => void;
 };
 
-function TabIcon({ view }: { view: View | 'more' }) {
+function TabIcon({ view, role }: { view: View | 'more'; role?: Role }) {
   const common = { className: 'tab-icon', width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
   switch (view) {
     case 'home':
+      if (role === 'student' || role === 'parent') {
+        return <svg {...common}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8.5 14h2M13.5 14h2M8.5 17.5h2"/></svg>;
+      }
       return <svg {...common}><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>;
     case 'schedule':
       return <svg {...common}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8.5 14h2M13.5 14h2M8.5 17.5h2"/></svg>;
@@ -56,6 +70,8 @@ function TabIcon({ view }: { view: View | 'more' }) {
       return <svg {...common}><circle cx="9.5" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M17.2 14.8c2 .4 3.3 1.8 3.3 4.2"/></svg>;
     case 'packages':
       return <svg {...common}><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10.5h18"/><path d="M7.5 14.5h4"/></svg>;
+    case 'resources':
+      return <svg {...common}><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v17H7a2.5 2.5 0 0 0-2.5 2.5V5.5Z"/><path d="M7 17h12.5"/><path d="M9 7.5h7M9 11h5"/></svg>;
     default:
       return <svg {...common}><circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>;
   }
@@ -76,7 +92,7 @@ export default function Navigation({ role, name, roleLabel, unread, view, compac
   }, [more]);
   const link = (item: Item, className: string, label = item.label) => {
     const next: Route = { view: item.view };
-    const active = view === item.view;
+    const active = view === item.view || (role === 'parent' && item.view === 'students' && view === 'packages');
     return <a key={item.view} href={routePath(next)} className={active ? `${className} nav-active` : className} aria-current={active ? 'page' : undefined} onClick={event => follow(event, next)}>{label}</a>;
   };
   if (!compact) return <aside className="sidebar"><p className="eyebrow">{roleLabel}</p><p className="user-name">{name}</p>
@@ -102,9 +118,9 @@ export default function Navigation({ role, name, roleLabel, unread, view, compac
     <nav className="tabbar" aria-label={t('Main navigation', '主選單')}>
       {tabs.map(item => {
         const next: Route = { view: item.view };
-        const active = view === item.view;
+        const active = view === item.view || (role === 'parent' && item.view === 'students' && view === 'packages');
         return <a key={item.view} href={routePath(next)} className={active ? 'tab tab-active' : 'tab'} aria-current={active ? 'page' : undefined} onClick={event => follow(event, next)}>
-          <TabIcon view={item.view}/>
+          <TabIcon view={item.view} role={role}/>
           <span>{item.tab}</span>{item.badge ? <span className="tab-badge" aria-label={t(`${item.badge} unread`, `${item.badge} 則未讀`)}>{item.badge}</span> : null}
         </a>;
       })}

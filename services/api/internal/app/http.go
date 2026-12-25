@@ -83,6 +83,7 @@ func New(cfg Config, db *pgxpool.Pool) http.Handler {
 	a.importRoutes(mux)
 	a.mediaRoutes(mux)
 	a.brandingRoutes(mux)
+	a.resourceRoutes(mux)
 	a.schoolCancellationRoutes(mux)
 	a.substitutionRoutes(mux)
 	a.creditGrantRoutes(mux)

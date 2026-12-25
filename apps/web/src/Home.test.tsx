@@ -97,20 +97,20 @@ it('uses bottom tabs and a dismissible More sheet on phones', async () => {
   render(<App />);
   const tabs = await screen.findByRole('navigation', { name: 'Main navigation' });
   await within(tabs).findByLabelText('2 unread');
-  expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Home', 'Inbox2', 'Children', 'Packages']);
-  expect(within(tabs).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Classes', 'Inbox2', 'Children', 'Resources']);
+  expect(within(tabs).getByRole('link', { name: 'Classes' })).toHaveAttribute('aria-current', 'page');
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(within(tabs).getByRole('button', { name: 'More' }));
   const sheet = screen.getByRole('dialog', { name: 'More' });
-  expect(within(sheet).getAllByRole('link').map(link => link.textContent)).toEqual(['Lesson changes', 'Schedule']);
+  expect(within(sheet).getAllByRole('link').map(link => link.textContent)).toEqual(['Lesson changes', 'Class catalogue', 'Email shared teaching updates']);
   expect(within(sheet).getByRole('link', { name: 'Lesson changes' })).toHaveFocus();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(within(tabs).getByRole('button', { name: 'More' })).toHaveFocus();
   await user.click(within(tabs).getByRole('button', { name: 'More' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Schedule' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Class catalogue' }));
   expect(window.location.pathname).toBe('/schedule');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(within(tabs).getByRole('button', { name: 'More' })).toHaveClass('tab-active');
@@ -124,7 +124,7 @@ it('keeps the full sidebar with Home first on wide screens', async () => {
   mockAPI('coach', () => response({ role: 'coach', today: '2030-01-07', students: [], classes: [], pendingLessonChanges: 0, unreadNotifications: 0 }));
   await act(async () => { render(<App />); });
   const nav = await screen.findByRole('navigation', { name: 'Main navigation' });
-  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Home', 'Notifications (2)', 'Students', 'Lesson changes', 'Schedule', 'Availability']);
+  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Home', 'Notifications (2)', 'Students', 'Lesson changes', 'Schedule', 'Availability', 'Resources']);
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 

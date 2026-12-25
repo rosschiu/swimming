@@ -355,7 +355,7 @@ it.each([
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.getByRole('link', { name: `${badge} (1)` })).toBeVisible();
   expect(screen.getByText(unread, { exact: false })).toBeVisible();
-  expect(screen.getAllByRole('checkbox')[0]).not.toBeChecked();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: markRead }));
   expect(await screen.findByRole('link', { name: `${badge} (0)` })).toBeVisible();
   expect(screen.getByText(new RegExp(`^· ${read}$`))).toBeVisible();
@@ -509,7 +509,7 @@ it.each([
   at(path);
   const mock = api(role);
   render(<App />);
-  if (path.endsWith('/amy')) await screen.findByRole('heading', { name: 'Amy Chan' });
+  if (path.endsWith('/amy') || role === 'student') await screen.findByRole('heading', { name: 'Amy Chan' });
   else await screen.findByRole('link', { name: /Amy Chan/ });
   expect(screen.queryByRole('heading', { name: 'Action queue' })).not.toBeInTheDocument();
   expect(mock.mock.calls.some(([url]) => String(url).endsWith('/admin/action-queue'))).toBe(false);

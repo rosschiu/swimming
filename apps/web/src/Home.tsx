@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import type { components } from './generated/api';
 import AdminActionQueue from './AdminActionQueue';
+import Schedule from './Schedule';
 import { routePath, type Route } from './navigation';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
@@ -9,7 +10,7 @@ type HomeStudent = components['schemas']['HomeStudent'];
 type HomeClass = components['schemas']['HomeClass'];
 type Lesson = components['schemas']['ClassSession'];
 type Follow = (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
-type Props = Pick<ProtectedProps, 'expired' | 't'> & { name: string; follow: Follow };
+type Props = Pick<ProtectedProps, 'expired' | 't'> & { name: string; csrfToken?: string; follow: Follow };
 
 function RouteLink({ to, follow, className, children }: { to: Route; follow: Follow; className?: string; children: ReactNode }) {
   return <a className={className} href={routePath(to)} onClick={event => follow(event, to)}>{children}</a>;
@@ -54,18 +55,18 @@ function SwimmerCard({ student, guardian, follow, t }: { student: HomeStudent; g
       <strong>{t(`${credits.available} ${credits.available === 1 ? 'lesson' : 'lessons'} left to book`, `尚餘 ${credits.available} 堂可預約`)}</strong>
       {credits.nextExpiry && <span className="muted"> · {t(`use by ${expiryDate(credits.nextExpiry, t)}`, `${expiryDate(credits.nextExpiry, t)} 前使用`)}</span>}
     </p>}
-    {credits?.activePackages?.map((pack,index)=><div className="package-balance" key={index}>
-      <strong>{t(`${pack.remaining} of ${pack.credits} lessons remaining`,`尚餘 ${pack.remaining} / ${pack.credits} 堂`)}</strong>
-      <progress max={pack.credits} value={pack.remaining} aria-label={t('Remaining prepaid lessons','剩餘預繳堂數')}/>
-      <span>{t(`${pack.makeupLeft} makeups left`,`可調堂數 ${pack.makeupLeft}`)}{pack.expiresOn && ' · '+pack.expiresOn}</span>
+    {credits?.activePackages?.map((pack, index) => <div className="package-balance" key={index}>
+      <strong>{t(`${pack.remaining} of ${pack.credits} lessons remaining`, `尚餘 ${pack.remaining} / ${pack.credits} 堂`)}</strong>
+      <progress max={pack.credits} value={pack.remaining} aria-label={t('Remaining prepaid lessons', '剩餘預繳堂數')}/>
+      <span>{t(`${pack.makeupLeft} makeups left`, `可調堂數 ${pack.makeupLeft}`)}{pack.expiresOn && ' · ' + pack.expiresOn}</span>
     </div>)}
-    {credits && credits.available+credits.reserved<=1 && (guardian ?
-      <RouteLink className="button-link" to={{view:'packages'}} follow={follow}>{t('Renew tuition','續費')}</RouteLink> :
-      <p>{t('Ask your guardian to renew tuition.','請家長續費。')}</p>)}
+    {credits && credits.available + credits.reserved <= 1 && (guardian ?
+      <RouteLink className="button-link" to={{ view: 'packages' }} follow={follow}>{t('Renew tuition', '續費')}</RouteLink> :
+      <p>{t('Ask your guardian to renew tuition.', '請家長續費。')}</p>)}
     {student.pendingChanges > 0 && <p className="chip">{t(`${student.pendingChanges} lesson change awaiting the coach`, `${student.pendingChanges} 項調課申請待教練處理`)}</p>}
     <div className="home-actions">
       <RouteLink className="button-link" to={profile} follow={follow}>{guardian ? t('Lessons and booking', '課堂及預約') : t('My lessons and progress', '我的課堂及進度')}</RouteLink>
-      {!guardian && <RouteLink className="button-link outline-link" to={{view:'schedule'}} follow={follow}>{t('Reserve a class','預約課堂')}</RouteLink>}
+      {!guardian && <RouteLink className="button-link outline-link" to={{ view: 'schedule' }} follow={follow}>{t('Reserve a class', '預約課堂')}</RouteLink>}
       {guardian && credits && credits.available === 0 && <RouteLink className="button-link outline-link" to={{ view: 'packages' }} follow={follow}>{t('Buy lessons', '購買課堂')}</RouteLink>}
     </div>
   </section>;
@@ -88,9 +89,10 @@ function ClassList({ classes, admin, follow, t }: { classes: HomeClass[]; admin:
   })}</ul>;
 }
 
-export default function Home({ expired, t, name, follow }: Props) {
+export default function Home({ expired, t, name, csrfToken = '', follow }: Props) {
   const api = useProtectedRequest(expired);
   const [summary, setSummary] = useState<Summary | 'error' | null>(null);
+  const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
   async function load() {
     setSummary(null);
     try { setSummary(await api<Summary>('/home')); }
@@ -102,14 +104,22 @@ export default function Home({ expired, t, name, follow }: Props) {
   if (summary === null) return <>{greeting}<p role="status">{t('Loading…', '載入中…')}</p></>;
   if (summary === 'error') return <>{greeting}<div className="panel"><p role="alert">{t('Could not load your home page.', '未能載入主頁。')}</p><button onClick={() => void load()}>{t('Retry', '重試')}</button></div></>;
   const requests: Route = { view: 'lesson-changes', lessonChangeStatus: 'pending' };
-  return <div className="home">
+  const isFamily = summary.role === 'parent' || summary.role === 'student';
+  return <div className={viewMode === 'week' && isFamily ? 'home home-wide' : 'home'}>
     {greeting}
     {summary.unreadNotifications > 0 && <RouteLink className="notice-banner" to={{ view: 'notifications' }} follow={follow}>
       {t(`${summary.unreadNotifications} unread ${summary.unreadNotifications === 1 ? 'update' : 'updates'}`, `${summary.unreadNotifications} 則未讀通知`)}<span aria-hidden="true">›</span>
     </RouteLink>}
-    {(summary.role === 'parent' || summary.role === 'student') && (summary.students.length
+    {isFamily && <div className="week-tabs home-view-switch" role="group" aria-label={t('Classes view mode', '課堂顯示模式')}>
+      <button type="button" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}>{t('Card view', '卡片模式')}</button>
+      <button type="button" aria-pressed={viewMode === 'week'} onClick={() => setViewMode('week')}>{t('Weekly view', '每週時間表')}</button>
+    </div>}
+    {isFamily && viewMode === 'cards' && (summary.students.length
       ? summary.students.map(student => <SwimmerCard key={student.id} student={student} guardian={summary.role === 'parent'} follow={follow} t={t}/>)
       : <div className="panel empty"><h2>{t('No swimmers linked yet', '尚未連結學員')}</h2><p>{t('Your school will link your swimmer to this account.', '學校會將學員連結至此帳戶。')}</p></div>)}
+    {isFamily && viewMode === 'week' && (
+      <Schedule embedded csrfToken={csrfToken} expired={expired} t={t} role={summary.role} follow={follow}/>
+    )}
     {summary.role === 'coach' && <>
       {summary.pendingLessonChanges > 0 && <RouteLink className="notice-banner" to={requests} follow={follow}>
         {t(`${summary.pendingLessonChanges} lesson change ${summary.pendingLessonChanges === 1 ? 'request needs' : 'requests need'} your decision`, `${summary.pendingLessonChanges} 項調課申請待你決定`)}<span aria-hidden="true">›</span>
