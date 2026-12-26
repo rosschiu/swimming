@@ -39,7 +39,7 @@ const resourceColumns = "id,category,title,summary,body,url,sort_order,active,ve
 
 func validResourceCategory(category string) bool {
 	switch category {
-	case "contest_news", "pools_districts", "coach_team", "forum_articles":
+	case "contest_news", "pools_districts", "coach_team", "forum_articles", "lcsd_hours":
 		return true
 	default:
 		return false

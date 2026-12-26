@@ -23,9 +23,110 @@ type Props = ProtectedProps & {
   onCategoryChange?: (category: ResourceCategory) => void;
 };
 
+type LcsdPoolSchedule = {
+  id: string;
+  nameEn: string;
+  nameZh: string;
+  districtEn: string;
+  districtZh: string;
+  addressEn: string;
+  addressZh: string;
+  phone: string;
+  url: string;
+  cleaningEn: string;
+  cleaningZh: string;
+  holidayNoteEn: string;
+  holidayNoteZh: string;
+  maintenanceEn: string;
+  maintenanceZh: string;
+  sessions: Array<{
+    labelEn: string;
+    labelZh: string;
+    summer: string;
+    winter: string;
+    isBreak?: boolean;
+  }>;
+};
+
+const lcsdPools: LcsdPoolSchedule[] = [
+  {
+    id: 'swp-25',
+    nameEn: 'Shing Mun Valley Swimming Pool',
+    nameZh: '城門谷游泳池',
+    districtEn: 'Tsuen Wan (NT)',
+    districtZh: '新界荃灣',
+    addressEn: '21 Shing Mun Road, Tsuen Wan, New Territories',
+    addressZh: '新界荃灣城門道 21 號',
+    phone: '2416 0522 / 2414 8985',
+    url: 'https://www.lcsd.gov.hk/clpss/tc/webApp/Swimming.do?swpId=25',
+    cleaningEn: 'Every Monday, 10:00 – end of Session 2 (open 06:30–10:00; reopens at Session 3)',
+    cleaningZh: '逢星期一 上午 10:00 至第二節完結（06:30–10:00 照常開放；第三節重開）',
+    holidayNoteEn: 'If Monday falls on a public holiday, weekly cleansing moves to Wednesday of the same week.',
+    holidayNoteZh: '如大清潔日適逢公眾假期，泳池照常開放，大清潔行動將改於同星期三進行。',
+    maintenanceEn: 'Indoor heated main pool: open year-round (annual maintenance typically May–Jun). Outdoor training, teaching & leisure pools: closed in winter (typically 1 Nov – 15 Apr).',
+    maintenanceZh: '室內暖水主池全年開放（年度維修一般為 5 至 6 月期間）；戶外訓練池、習泳池及嬉水池於冬季（一般為 11 月 1 日至翌年 4 月 15 日）暫停開放。',
+    sessions: [
+      { labelEn: 'Session 1', labelZh: '第一節', summer: '06:30 – 12:00', winter: '06:30 – 12:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '12:00 – 13:00', winter: '12:00 – 13:00', isBreak: true },
+      { labelEn: 'Session 2', labelZh: '第二節', summer: '13:00 – 18:30', winter: '13:00 – 18:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '18:30 – 19:30', winter: '18:00 – 19:00', isBreak: true },
+      { labelEn: 'Session 3', labelZh: '第三節', summer: '19:30 – 22:00', winter: '19:00 – 21:30' },
+    ],
+  },
+  {
+    id: 'swp-vp',
+    nameEn: 'Victoria Park Swimming Pool',
+    nameZh: '維多利亞公園游泳池',
+    districtEn: 'Wan Chai (HK Island)',
+    districtZh: '港島灣仔',
+    addressEn: '1 Hing Fat Street, Causeway Bay, Hong Kong',
+    addressZh: '香港銅鑼灣興發街 1 號',
+    phone: '2570 8347',
+    url: 'https://www.lcsd.gov.hk/tc/beach/swim-intro/swim-location-hk.html',
+    cleaningEn: 'Every Thursday, 10:00 – end of Session 2 (reopens at Session 3)',
+    cleaningZh: '逢星期四 上午 10:00 至第二節完結（第三節重開）',
+    holidayNoteEn: 'If Thursday falls on a public holiday, cleansing shifts to another weekday in the same week.',
+    holidayNoteZh: '如大清潔日適逢公眾假期，清潔日將順延至同週另一平日。',
+    maintenanceEn: 'Indoor heated main & multi-purpose pools open year-round (subject to annual maintenance notice).',
+    maintenanceZh: '室內暖水主池及多用途池全年開放（年度維修日期以康文署公佈為準）。',
+    sessions: [
+      { labelEn: 'Session 1', labelZh: '第一節', summer: '06:30 – 12:00', winter: '06:30 – 12:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '12:00 – 13:00', winter: '12:00 – 13:00', isBreak: true },
+      { labelEn: 'Session 2', labelZh: '第二節', summer: '13:00 – 18:30', winter: '13:00 – 18:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '18:30 – 19:30', winter: '18:00 – 19:00', isBreak: true },
+      { labelEn: 'Session 3', labelZh: '第三節', summer: '19:30 – 22:00', winter: '19:00 – 21:30' },
+    ],
+  },
+  {
+    id: 'swp-kp',
+    nameEn: 'Kowloon Park Swimming Pool',
+    nameZh: '九龍公園游泳池',
+    districtEn: 'Yau Tsim Mong (Kowloon)',
+    districtZh: '九龍油尖旺',
+    addressEn: '22 Austin Road, Tsim Sha Tsui, Kowloon',
+    addressZh: '九龍尖沙咀柯士甸道 22 號',
+    phone: '2724 3577',
+    url: 'https://www.lcsd.gov.hk/tc/beach/swim-intro/swim-location-kl.html',
+    cleaningEn: 'Every Tuesday, 10:00 – end of Session 2 (reopens at Session 3)',
+    cleaningZh: '逢星期二 上午 10:00 至第二節完結（第三節重開）',
+    holidayNoteEn: 'If Tuesday falls on a public holiday, cleansing shifts to another weekday in the same week.',
+    holidayNoteZh: '如大清潔日適逢公眾假期，清潔日將順延至同週另一平日。',
+    maintenanceEn: 'Indoor heated pools open year-round; outdoor leisure pools close during winter maintenance.',
+    maintenanceZh: '室內暖水泳池全年開放；戶外嬉水池於冬季暫停開放作維修保養。',
+    sessions: [
+      { labelEn: 'Session 1', labelZh: '第一節', summer: '06:30 – 12:00', winter: '06:30 – 12:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '12:00 – 13:00', winter: '12:00 – 13:00', isBreak: true },
+      { labelEn: 'Session 2', labelZh: '第二節', summer: '13:00 – 18:30', winter: '13:00 – 18:00' },
+      { labelEn: 'Cleansing break', labelZh: '暫停開放（清場）', summer: '18:30 – 19:30', winter: '18:00 – 19:00', isBreak: true },
+      { labelEn: 'Session 3', labelZh: '第三節', summer: '19:30 – 22:00', winter: '19:00 – 21:30' },
+    ],
+  },
+];
+
 export default function Resources({ canEdit, category: initialCategory, onCategoryChange, csrfToken, expired, t }: Props) {
   const api = useProtectedRequest(expired);
   const [category, setCategory] = useState<ResourceCategory>(initialCategory ?? 'contest_news');
+  const [selectedPoolId, setSelectedPoolId] = useState(lcsdPools[0].id);
   const [items, setItems] = useState<SchoolResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -52,6 +153,11 @@ export default function Resources({ canEdit, category: initialCategory, onCatego
       label: t('Pools & districts', '各區泳池'),
       heading: t('Available Club Pools & Districts', '泳會各區泳池及訓練地點'),
       description: t('Explore available pools across Hong Kong Island, Kowloon, and the New Territories—helpful if your family relocates.', '瀏覽港島、九龍及新界各區泳池地點，方便搬遷或轉換上課地區。'),
+    },
+    lcsd_hours: {
+      label: t('LCSD Pool Hours', '康文署泳池時間表'),
+      heading: t('LCSD Public Swimming Pool Opening Hours', '康文署公眾游泳池開放時間表'),
+      description: t('Daily opening sessions, cleansing breaks, weekly cleaning days, and official LCSD pool links (featured sample: Shing Mun Valley Swimming Pool).', '公眾游泳池每日三節開放時間、清場時段、每週大清潔日及康文署官方連結（示範場地：城門谷游泳池）。'),
     },
     coach_team: {
       label: t('Coach team', '教練團隊'),
@@ -262,6 +368,64 @@ export default function Resources({ canEdit, category: initialCategory, onCatego
         <h2>{currentMeta.heading}</h2>
         <p className="muted">{currentMeta.description}</p>
       </div>
+
+      {category === 'lcsd_hours' && (() => {
+        const pool = lcsdPools.find(item => item.id === selectedPoolId) ?? lcsdPools[0];
+        return <section className="panel lcsd-timetable section-gap" aria-label={t('LCSD swimming pool opening hours timetable', '康文署公眾游泳池開放時間表')}>
+          <div className="lcsd-pool-header">
+            <div>
+              <p className="eyebrow">{t('LCSD OFFICIAL TIMETABLE REFERENCE', '康文署官方開放時間參考')}</p>
+              <h3>{t(pool.nameEn, pool.nameZh)} · {t(pool.districtEn, pool.districtZh)}</h3>
+              <p className="muted">{t(pool.addressEn, pool.addressZh)} · {t('Tel', '電話')}: {pool.phone}</p>
+            </div>
+            <div className="lcsd-pool-picker">
+              <label htmlFor="lcsd-pool-select">{t('Select LCSD pool', '選擇康文署泳池')}</label>
+              <select id="lcsd-pool-select" value={pool.id} onChange={e => setSelectedPoolId(e.target.value)}>
+                {lcsdPools.map(option => <option key={option.id} value={option.id}>{t(`${option.nameEn} (${option.districtEn})`, `${option.nameZh}（${option.districtZh}）`)}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="matrix-table-wrap section-gap">
+            <table className="matrix-table lcsd-hours-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Session', '開放時段')}</th>
+                  <th scope="col">{t('Summer (Apr – Oct)', '夏季（4 月至 10 月）')}</th>
+                  <th scope="col">{t('Winter (Nov – Mar)', '冬季（11 月至 3 月）')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pool.sessions.map((row, idx) => (
+                  <tr key={idx} className={row.isBreak ? 'lcsd-break-row' : undefined}>
+                    <th scope="row">{t(row.labelEn, row.labelZh)}</th>
+                    <td>{row.summer}</td>
+                    <td>{row.winter}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="lcsd-notes">
+            <div className="lcsd-note-card">
+              <strong>{t('Weekly cleansing day', '每週大清潔日')}</strong>
+              <p>{t(pool.cleaningEn, pool.cleaningZh)}</p>
+              <p className="muted">{t(pool.holidayNoteEn, pool.holidayNoteZh)}</p>
+            </div>
+            <div className="lcsd-note-card">
+              <strong>{t('Seasonal & annual maintenance', '季節性開放及年度維修')}</strong>
+              <p>{t(pool.maintenanceEn, pool.maintenanceZh)}</p>
+            </div>
+          </div>
+
+          <div className="form-actions">
+            <a className="button-link" href={pool.url} target="_blank" rel="noopener noreferrer">
+              {t('Open official LCSD timetable', '開啟康文署官方開放時間網頁')} ↗
+            </a>
+          </div>
+        </section>;
+      })()}
 
       {loading ? (
         <p role="status">{t('Loading resources…', '載入資源中…')}</p>

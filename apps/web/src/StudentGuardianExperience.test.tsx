@@ -113,6 +113,12 @@ it('shows Dik Wing sub-pages in Resources and allows admins to add and edit reso
 
   render(<Resources canEdit csrfToken="csrf-admin" expired={() => false} t={t} />);
   expect(await screen.findByText('HKGSA Meet')).toBeVisible();
+  await user.click(screen.getByRole('tab', { name: 'LCSD Pool Hours' }));
+  const timetable = screen.getByRole('region', { name: 'LCSD swimming pool opening hours timetable' });
+  expect(within(timetable).getByRole('heading', { name: /Shing Mun Valley Swimming Pool/ })).toBeVisible();
+  expect(within(timetable).getAllByText('06:30 – 12:00', { selector: 'td' })).toHaveLength(2);
+  expect(within(timetable).getByRole('link', { name: /Open official LCSD timetable/ })).toHaveAttribute('href', 'https://www.lcsd.gov.hk/clpss/tc/webApp/Swimming.do?swpId=25');
+
   await user.click(screen.getByRole('tab', { name: 'Pools & districts' }));
   expect(screen.getByText('Kowloon Pools')).toBeVisible();
 

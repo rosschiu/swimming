@@ -1202,6 +1202,17 @@ textarea:focus { outline: 3px solid #E5A000; outline-offset: 3px; }
 .coach-merged-row .class-row { flex: 1; }
 .coach-merged-attendance-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
 
+.lcsd-pool-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.lcsd-pool-header h3 { margin: 4px 0; }
+.lcsd-pool-picker { min-width: 240px; }
+.lcsd-pool-picker label { margin-top: 0; }
+.lcsd-hours-table th, .lcsd-hours-table td { text-align: left; padding: 10px 12px; }
+.lcsd-hours-table thead th { background: var(--aqua-soft); color: var(--aqua-dark); }
+.lcsd-break-row { background: var(--sun-soft); color: var(--sun-ink); }
+.lcsd-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; }
+.lcsd-note-card { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--aqua-border); background: var(--aqua-tint); }
+.lcsd-note-card p { margin: 6px 0 0; font-size: 13px; }
+
 /* Responsive rules */
 @media (max-width: 1050px) {
   .pool-days { grid-template-columns: 1fr; }

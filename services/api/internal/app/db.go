@@ -132,6 +132,9 @@ var schema39 string
 //go:embed schema40.sql
 var schema40 string
 
+//go:embed schema41.sql
+var schema41 string
+
 func RandomToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -157,7 +160,7 @@ func Migrate(ctx context.Context, db *pgxpool.Pool) error {
 		sql     string
 	}{
 		{1, schema}, {2, schema2}, {3, schema3}, {4, schema4}, {5, schema5}, {6, schema6},
-		{7, schema7}, {8, schema8}, {9, schema9}, {10, schema10}, {11, schema11}, {12, schema12}, {13, schema13}, {14, schema14}, {15, schema15}, {16, schema16}, {17, schema17}, {18, schema18}, {19, schema19}, {20, schema20}, {21, schema21}, {22, schema22}, {23, schema23}, {24, schema24}, {25, schema25}, {26, schema26}, {27, schema27}, {28, schema28}, {29, schema29}, {30, schema30}, {31, schema31}, {32, schema32}, {33, schema33}, {34, schema34}, {35, schema35}, {36, schema36}, {37, schema37}, {38, schema38}, {39, schema39}, {40, schema40},
+		{7, schema7}, {8, schema8}, {9, schema9}, {10, schema10}, {11, schema11}, {12, schema12}, {13, schema13}, {14, schema14}, {15, schema15}, {16, schema16}, {17, schema17}, {18, schema18}, {19, schema19}, {20, schema20}, {21, schema21}, {22, schema22}, {23, schema23}, {24, schema24}, {25, schema25}, {26, schema26}, {27, schema27}, {28, schema28}, {29, schema29}, {30, schema30}, {31, schema31}, {32, schema32}, {33, schema33}, {34, schema34}, {35, schema35}, {36, schema36}, {37, schema37}, {38, schema38}, {39, schema39}, {40, schema40}, {41, schema41},
 	}
 	for _, migration := range migrations {
 		version := migration.version
