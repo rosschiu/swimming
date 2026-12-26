@@ -29,12 +29,16 @@ it('keeps demo accounts hidden by default', async () => {
   expect(screen.queryByRole('group', { name: 'Demo accounts' })).not.toBeInTheDocument();
 });
 
-it('fills demo accounts without submitting and sends edited values through normal sign-in', async () => {
+it('fills demo accounts from a collapsed accordion without submitting and sends edited values through normal sign-in', async () => {
   vi.stubEnv('VITE_TEST_DEMO_LOGIN', 'true');
   const api = vi.fn(async (_input: string, _options?: RequestInit) => response({}, 401));
   vi.stubGlobal('fetch', api);
   const user = userEvent.setup();
   render(<App />);
+  const toggle = await screen.findByText('Demo accounts', { selector: 'summary' });
+  expect(toggle.closest('details')).not.toHaveAttribute('open');
+  await user.click(toggle);
+  expect(toggle.closest('details')).toHaveAttribute('open');
   await screen.findByRole('group', { name: 'Demo accounts' });
   for (const [label, role] of [['Administrator', 'admin'], ['Coach', 'coach'], ['Guardian', 'parent'], ['Student', 'student']]) {
     await user.click(screen.getByRole('button', { name: label }));

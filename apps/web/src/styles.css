@@ -428,18 +428,56 @@ a.text-button { display: inline-block; min-height: 44px; padding-top: 11px; padd
 .sidebar nav a:hover { background: var(--aqua-tint); color: var(--aqua-dark); }
 main:focus { outline: 3px solid var(--aqua); outline-offset: -3px; }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.demo-accordion {
+  margin: 14px 0 0;
+  border: 1.5px solid var(--aqua-border);
+  background: var(--aqua-tint);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.demo-accordion > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--aqua-dark);
+  user-select: none;
+}
+.demo-accordion > summary::-webkit-details-marker { display: none; }
+.demo-accordion > summary::after {
+  content: '▾';
+  font-size: 14px;
+  transition: transform .18s ease;
+}
+.demo-accordion[open] > summary::after { transform: rotate(180deg); }
+.demo-accordion[open] > summary { border-bottom: 1px solid var(--aqua-border); }
+
 .demo-accounts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
-  margin: 16px 0 0;
+  margin: 0;
   padding: 12px;
-  border: 1.5px solid var(--aqua-border);
-  background: var(--aqua-tint);
-  border-radius: 14px;
+  border: 0;
+  background: transparent;
 }
-.demo-accounts legend { padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--aqua-dark); }
 .demo-accounts button { padding: 8px; overflow-wrap: anywhere; }
 
 .roster-list li { align-items: flex-start; flex-wrap: wrap; }
