@@ -67,14 +67,15 @@ export function routePath(route: Route): string {
   }
   return paths[route.view];
 }
-export function canView(route: Route, role: User['role']): boolean {
+export function canView(route: Route, role: User['role'], selfManaged = false): boolean {
   const isAdmin = role === 'admin' || role === 'tier1_admin';
+  const canSelfManage = role === 'student' && selfManaged;
   switch (route.view) {
     case 'home': return true;
-    case 'students': return (!route.lessonChangeId || role !== 'student') && (!route.bookingId || role !== 'coach');
+    case 'students': return (!route.lessonChangeId || role !== 'student' || canSelfManage) && (!route.bookingId || role !== 'coach');
     case 'schedule': return !route.classId || isAdmin || role === 'coach';
-    case 'lesson-changes': return isAdmin || role === 'coach' || role === 'parent';
-    case 'packages': return isAdmin || role === 'parent';
+    case 'lesson-changes': return isAdmin || role === 'coach' || role === 'parent' || canSelfManage;
+    case 'packages': return isAdmin || role === 'parent' || canSelfManage;
     case 'notifications': return role === 'parent' || role === 'student' || role === 'coach';
     case 'email-preferences': return role === 'parent' || role === 'student';
     case 'resources': return true;

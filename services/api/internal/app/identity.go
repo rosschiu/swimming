@@ -22,6 +22,7 @@ type AdminUser struct {
 	Name              string `json:"name"`
 	Role              string `json:"role"`
 	Active            bool   `json:"active"`
+	SelfManaged       bool   `json:"selfManaged,omitempty"`
 	Version           int    `json:"version"`
 	InvitationPending bool   `json:"invitationPending"`
 }
@@ -135,7 +136,7 @@ func relationshipFor(role string) string {
 	return ""
 }
 
-const adminUserColumns = "u.id,u.email,u.name,u.role,u.active,u.version,EXISTS(SELECT 1 FROM invitations i WHERE i.user_id=u.id AND i.status='pending')"
+const adminUserColumns = "u.id,u.email,u.name,u.role,u.active,u.self_managed,u.version,EXISTS(SELECT 1 FROM invitations i WHERE i.user_id=u.id AND i.status='pending')"
 
 func (a *API) listUsers(w http.ResponseWriter, r *http.Request, s Session) {
 	role, query := r.URL.Query().Get("role"), strings.TrimSpace(r.URL.Query().Get("query"))
@@ -153,7 +154,7 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request, s Session) {
 		items := []AdminUser{}
 		for rows.Next() {
 			var x AdminUser
-			if err = rows.Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.Version, &x.InvitationPending); err != nil {
+			if err = rows.Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.SelfManaged, &x.Version, &x.InvitationPending); err != nil {
 				internal(w, err)
 				return
 			}
@@ -182,7 +183,7 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request, s Session) {
 	items := []AdminUser{}
 	for rows.Next() {
 		var x AdminUser
-		if err = rows.Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.Version, &x.InvitationPending); err != nil {
+		if err = rows.Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.SelfManaged, &x.Version, &x.InvitationPending); err != nil {
 			internal(w, err)
 			return
 		}
@@ -199,9 +200,10 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	var input struct {
-		Name    string `json:"name"`
-		Active  *bool  `json:"active"`
-		Version int    `json:"version"`
+		Name        string `json:"name"`
+		Active      *bool  `json:"active"`
+		SelfManaged *bool  `json:"selfManaged"`
+		Version     int    `json:"version"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -222,7 +224,7 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	var x AdminUser
 	var hasPassword bool
-	err = tx.QueryRow(r.Context(), "SELECT "+adminUserColumns+",u.password_hash IS NOT NULL FROM users u WHERE u.id=$1 FOR UPDATE", r.PathValue("id")).Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.Version, &x.InvitationPending, &hasPassword)
+	err = tx.QueryRow(r.Context(), "SELECT "+adminUserColumns+",u.password_hash IS NOT NULL FROM users u WHERE u.id=$1 FOR UPDATE", r.PathValue("id")).Scan(&x.ID, &x.Email, &x.Name, &x.Role, &x.Active, &x.SelfManaged, &x.Version, &x.InvitationPending, &hasPassword)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Account not found")
 		return
@@ -233,6 +235,10 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	if x.Version != input.Version {
 		fail(w, 409, "version_conflict", "This account changed; reload before saving")
+		return
+	}
+	if input.SelfManaged != nil && *input.SelfManaged && x.Role != "student" {
+		fail(w, 422, "validation_error", "Only student accounts can be self-managed")
 		return
 	}
 	if *input.Active && (!hasPassword || x.InvitationPending) {
@@ -253,8 +259,11 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request, s Session) {
 	before := x
 	x.Name = input.Name
 	x.Active = *input.Active
+	if input.SelfManaged != nil && x.Role == "student" {
+		x.SelfManaged = *input.SelfManaged
+	}
 	x.Version++
-	if _, err = tx.Exec(r.Context(), "UPDATE users SET name=$2,active=$3,version=$4 WHERE id=$1", x.ID, x.Name, x.Active, x.Version); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE users SET name=$2,active=$3,self_managed=$4,version=$5 WHERE id=$1", x.ID, x.Name, x.Active, x.SelfManaged, x.Version); err != nil {
 		internal(w, err)
 		return
 	}
@@ -316,10 +325,11 @@ func (a *API) createInvitation(w http.ResponseWriter, r *http.Request, s Session
 		return
 	}
 	var input struct {
-		Email     string `json:"email"`
-		Name      string `json:"name"`
-		Role      string `json:"role"`
-		StudentID string `json:"studentId"`
+		Email       string `json:"email"`
+		Name        string `json:"name"`
+		Role        string `json:"role"`
+		StudentID   string `json:"studentId"`
+		SelfManaged bool   `json:"selfManaged"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -327,7 +337,7 @@ func (a *API) createInvitation(w http.ResponseWriter, r *http.Request, s Session
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	input.Name = strings.TrimSpace(input.Name)
 	address, err := mail.ParseAddress(input.Email)
-	if err != nil || address.Address != input.Email || len(input.Email) > 254 || strings.ContainsAny(input.Email, "\r\n") || !validName(input.Name) || !validRole(input.Role) || (input.Role == "student" && input.StudentID == "") || (isAdminRole(input.Role) && input.StudentID != "") {
+	if err != nil || address.Address != input.Email || len(input.Email) > 254 || strings.ContainsAny(input.Email, "\r\n") || !validName(input.Name) || !validRole(input.Role) || (input.Role == "student" && input.StudentID == "") || (isAdminRole(input.Role) && input.StudentID != "") || (input.SelfManaged && input.Role != "student") {
 		fail(w, 422, "validation_error", "Provide a valid email, name, role and student link")
 		return
 	}
@@ -356,7 +366,7 @@ func (a *API) createInvitation(w http.ResponseWriter, r *http.Request, s Session
 	if !a.currentAdminAccess(w, r, s, tx) {
 		return
 	}
-	if _, err = tx.Exec(r.Context(), "INSERT INTO users(id,email,name,role,password_hash,active) VALUES($1,$2,$3,$4,NULL,false)", uid, input.Email, input.Name, input.Role); err != nil {
+	if _, err = tx.Exec(r.Context(), "INSERT INTO users(id,email,name,role,self_managed,password_hash,active) VALUES($1,$2,$3,$4,$5,NULL,false)", uid, input.Email, input.Name, input.Role, input.SelfManaged); err != nil {
 		identityError(w, err)
 		return
 	}

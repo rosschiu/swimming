@@ -153,8 +153,13 @@ func (a *API) financeTx(w http.ResponseWriter, r *http.Request, s Session) (pgx.
 		internal(w, err)
 		return nil, false
 	}
-	var ok bool
-	err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND active AND role=$2)", s.User.ID, s.User.Role).Scan(&ok)
+	var ok, selfManaged bool
+	err = tx.QueryRow(r.Context(), "SELECT active,self_managed FROM users WHERE id=$1 AND role=$2", s.User.ID, s.User.Role).Scan(&ok, &selfManaged)
+	if errors.Is(err, pgx.ErrNoRows) {
+		tx.Rollback(r.Context())
+		fail(w, 401, "unauthenticated", "Sign in again")
+		return nil, false
+	}
 	if err != nil {
 		tx.Rollback(r.Context())
 		internal(w, err)
@@ -165,7 +170,7 @@ func (a *API) financeTx(w http.ResponseWriter, r *http.Request, s Session) (pgx.
 		fail(w, 401, "unauthenticated", "Sign in again")
 		return nil, false
 	}
-	if !isAdminRole(s.User.Role) && s.User.Role != "parent" {
+	if !isAdminRole(s.User.Role) && s.User.Role != "parent" && !(s.User.Role == "student" && selfManaged) {
 		tx.Rollback(r.Context())
 		fail(w, 403, "forbidden", "Guardian or administrator access is required")
 		return nil, false
@@ -177,7 +182,8 @@ func financeScope(w http.ResponseWriter, r *http.Request, s Session, tx pgx.Tx, 
 	err := tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM students st WHERE st.id=$1 AND ($2='admin' OR ($2='tier1_admin' AND ("+
 		"EXISTS(SELECT 1 FROM student_access sa JOIN admin_coach_assignments aca ON aca.coach_user_id=sa.user_id WHERE sa.student_id=st.id AND sa.kind='coach' AND aca.admin_user_id=$3) "+
 		"OR EXISTS(SELECT 1 FROM bookings b JOIN class_sessions cs ON cs.id=b.class_id JOIN admin_coach_assignments aca ON aca.coach_user_id=cs.coach_id WHERE b.student_id=st.id AND aca.admin_user_id=$3)"+
-		")) OR EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind='guardian')))", student, s.User.Role, s.User.ID).Scan(&ok)
+		")) OR ($2='parent' AND EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind='guardian')) "+
+		"OR ($2='student' AND EXISTS(SELECT 1 FROM users WHERE id=$3 AND self_managed) AND EXISTS(SELECT 1 FROM student_access WHERE student_id=st.id AND user_id=$3 AND kind='self'))))", student, s.User.Role, s.User.ID).Scan(&ok)
 	if err != nil {
 		internal(w, err)
 		return false
@@ -414,7 +420,7 @@ func (a *API) createPurchase(w http.ResponseWriter, r *http.Request, s Session) 
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if s.User.Role != "parent" && !isAdminRole(s.User.Role) {
+	if !canActAsGuardian(s.User) && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Only guardians or administrators create purchases")
 		return
 	}
@@ -539,7 +545,7 @@ func (a *API) listPurchases(w http.ResponseWriter, r *http.Request, s Session) {
 	rows, err := tx.Query(r.Context(), "SELECT p.id FROM purchases p JOIN students st ON st.id=p.student_id WHERE ($1='' OR p.student_id=$1) AND ($2='' OR p.status=$2) AND ($3='admin' OR ($3='tier1_admin' AND ("+
 		"EXISTS(SELECT 1 FROM student_access sa JOIN admin_coach_assignments aca ON aca.coach_user_id=sa.user_id WHERE sa.student_id=st.id AND sa.kind='coach' AND aca.admin_user_id=$4) "+
 		"OR EXISTS(SELECT 1 FROM bookings b JOIN class_sessions cs ON cs.id=b.class_id JOIN admin_coach_assignments aca ON aca.coach_user_id=cs.coach_id WHERE b.student_id=st.id AND aca.admin_user_id=$4)"+
-		")) OR $3='parent') ORDER BY p.created_at DESC,p.id", student, status, s.User.Role, s.User.ID)
+		")) OR $3='parent' OR $3='student') ORDER BY p.created_at DESC,p.id", student, status, s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return
@@ -627,7 +633,7 @@ func (a *API) createPaymentAttempt(w http.ResponseWriter, r *http.Request, s Ses
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if s.User.Role != "parent" {
+	if !canActAsGuardian(s.User) {
 		fail(w, 403, "forbidden", "Only guardians simulate payment")
 		return
 	}
@@ -695,7 +701,7 @@ func (a *API) mockPaymentOutcome(w http.ResponseWriter, r *http.Request, s Sessi
 		return
 	}
 	defer tx.Rollback(r.Context())
-	if s.User.Role != "parent" {
+	if !canActAsGuardian(s.User) {
 		fail(w, 403, "forbidden", "Only guardians simulate payment")
 		return
 	}

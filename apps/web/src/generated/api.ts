@@ -1521,6 +1521,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
+            selfManaged?: boolean;
         };
         Student: {
             id: string;
@@ -1561,6 +1562,7 @@ export interface components {
             /** @enum {string} */
             role: "admin" | "tier1_admin" | "parent" | "coach" | "student";
             active: boolean;
+            selfManaged?: boolean;
             version: number;
             invitationPending: boolean;
         };

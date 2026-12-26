@@ -22,9 +22,18 @@ import (
 )
 
 type User struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	SelfManaged bool   `json:"selfManaged,omitempty"`
+}
+
+func isSelfManagedStudent(u User) bool {
+	return u.Role == "student" && u.SelfManaged
+}
+
+func canActAsGuardian(u User) bool {
+	return u.Role == "parent" || isSelfManagedStudent(u)
 }
 type Student struct {
 	ID      string `json:"id"`
@@ -231,7 +240,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	}
 	var s Session
 	var hash string
-	err := a.db.QueryRow(r.Context(), "SELECT id,name,role,password_hash FROM users WHERE email=$1 AND active", input.Email).Scan(&s.User.ID, &s.User.Name, &s.User.Role, &hash)
+	err := a.db.QueryRow(r.Context(), "SELECT id,name,role,self_managed,password_hash FROM users WHERE email=$1 AND active", input.Email).Scan(&s.User.ID, &s.User.Name, &s.User.Role, &s.User.SelfManaged, &hash)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		internal(w, err)
 		return
@@ -266,7 +275,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	// Serialize session creation with password resets and account disabling.
 	var currentHash string
 	var active bool
-	err = tx.QueryRow(r.Context(), "SELECT password_hash,active,name,role FROM users WHERE id=$1 FOR UPDATE", s.User.ID).Scan(&currentHash, &active, &s.User.Name, &s.User.Role)
+	err = tx.QueryRow(r.Context(), "SELECT password_hash,active,name,role,self_managed FROM users WHERE id=$1 FOR UPDATE", s.User.ID).Scan(&currentHash, &active, &s.User.Name, &s.User.Role, &s.User.SelfManaged)
 	if err != nil {
 		internal(w, err)
 		return
@@ -301,7 +310,7 @@ func (a *API) auth(next func(http.ResponseWriter, *http.Request, Session)) http.
 			return
 		}
 		var s Session
-		err = a.db.QueryRow(r.Context(), "SELECT u.id,u.name,u.role,s.csrf_token FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.active", hashToken(c.Value), a.now()).Scan(&s.User.ID, &s.User.Name, &s.User.Role, &s.CSRFToken)
+		err = a.db.QueryRow(r.Context(), "SELECT u.id,u.name,u.role,u.self_managed,s.csrf_token FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.active", hashToken(c.Value), a.now()).Scan(&s.User.ID, &s.User.Name, &s.User.Role, &s.User.SelfManaged, &s.CSRFToken)
 		if errors.Is(err, pgx.ErrNoRows) {
 			fail(w, 401, "unauthenticated", "Sign in to continue")
 			return

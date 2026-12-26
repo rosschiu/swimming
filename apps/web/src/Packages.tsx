@@ -8,7 +8,7 @@ import RefreshButton from './RefreshButton';
 type Settings = components['schemas']['CreditSettings'];
 type Purchase = components['schemas']['Purchase'];
 type CreditPackage = components['schemas']['CreditPackage'];
-export default function Packages({ role, csrfToken, expired, t }: ProtectedProps & {role: User['role']}) {
+export default function Packages({ role, selfManaged = false, csrfToken, expired, t }: ProtectedProps & { role: User['role']; selfManaged?: boolean }) {
   const api = useProtectedRequest(expired);
   const [offers, setOffers] = useState<Offer[]>([]); const [settings, setSettings] = useState<Settings | null>(null);
   const [students, setStudents] = useState<Student[]>([]); const [studentId, setStudentId] = useState('');
@@ -16,6 +16,8 @@ export default function Packages({ role, csrfToken, expired, t }: ProtectedProps
   const [revision, setRevision] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState(false); const sequence = useRef(0);
   const admin = role === 'admin' || role === 'tier1_admin';
   const superAdmin = role === 'admin';
+  const selfStudent = role === 'student' && selfManaged;
+  const canAccess = admin || role === 'parent' || selfStudent;
   async function load() {
     const current = ++sequence.current; setLoading(true); setError(false);
     try {
@@ -31,22 +33,22 @@ export default function Packages({ role, csrfToken, expired, t }: ProtectedProps
     } catch (e) { if (current === sequence.current && !isAborted(e)) {if (e instanceof APIError && (e.status === 403 || e.status === 404)) {setOffers([]); setSettings(null); setStudents([]); setPurchases([]); setStudentId('');} setError(true);} }
     finally {if (current === sequence.current) setLoading(false);}
   }
-  useEffect(() => { if (admin || role === 'parent') void load(); }, [api, queue]);
-  if (!admin && role !== 'parent') return null;
+  useEffect(() => { if (canAccess) void load(); }, [api, queue, canAccess]);
+  if (!canAccess) return null;
   return <section><div className="page-heading page-heading-compact"><div><h1>{t('Packages and payments', '套票及付款')}</h1><p className="muted">{mockPayments ? t('Simulation only. No money is charged or transferred.', '僅供模擬，不會收取或轉移任何款項。') : t('Pay the school directly. An administrator confirms payment and issues credits.', '請直接向學校付款，管理員確認收款後發放堂數。')}</p></div><RefreshButton label={t('Reload packages', '重新載入套票')} loading={loading} onClick={load}/></div>
     {error && <section className="panel"><p role="alert">{t('Could not load packages. Please retry.', '未能載入套票，請重試。')}</p><button disabled={loading} onClick={load}>{t('Retry loading packages', '重試載入套票')}</button></section>}{!settings ? !error && <p role="status">{t('Loading packages…', '載入套票中…')}</p> : admin ? <>
       {superAdmin && <PackageCatalogue csrfToken={csrfToken} expired={expired} t={t} offers={offers} settings={settings} reload={load} loading={loading || error}/>}
       <label htmlFor="purchase-queue">{t('Purchase queue', '購買待辦')}</label><select id="purchase-queue" value={queue} disabled={loading} onChange={e => setQueue(e.target.value)}><option value="awaiting_expiry">{t('Awaiting expiry', '等待到期日')}</option><option value="pending_payment">{t('Awaiting payment','等待付款')}</option><option value="">{t('All purchases', '所有購買')}</option></select>
       <PurchaseHistory studentNames={Object.fromEntries(students.map(student => [student.id, student.name]))} items={purchases} admin csrfToken={csrfToken} expired={expired} t={t} reload={load} loading={loading || error} invalidate={() => { setPurchases([]); void load(); }}/>
     </> : null}
-      {(admin || role === 'parent') && settings && <>
-      <label htmlFor="purchase-child">{admin ? t('Choose student for credit history', '選擇學員以查看堂數紀錄') : t('Choose child', '選擇子女')}</label><select id="purchase-child" disabled={loading} value={studentId} onChange={e => setStudentId(e.target.value)}><option value="">{admin ? t('Choose a student', '選擇學員') : t('Choose a linked child', '選擇已連結子女')}</option>{students.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}</select>
-      {!students.length && <p>{admin ? t('No students are available.', '暫無學員。') : t('No linked children are available.', '暫無已連結子女。')}</p>}
-      {studentId && <ChildPackages revision={revision} admin={admin} canAssignPackage={role === 'tier1_admin'} studentName={students.find(student => student.id === studentId)?.name ?? studentId} key={studentId} studentId={studentId} offers={offers} settings={settings} csrfToken={csrfToken} expired={expired} t={t} reloadCatalogue={load} catalogueLoading={loading || error}/>}
+      {canAccess && settings && <>
+      {!selfStudent && <><label htmlFor="purchase-child">{admin ? t('Choose student for credit history', '選擇學員以查看堂數紀錄') : t('Choose child', '選擇子女')}</label><select id="purchase-child" disabled={loading} value={studentId} onChange={e => setStudentId(e.target.value)}><option value="">{admin ? t('Choose a student', '選擇學員') : t('Choose a linked child', '選擇已連結子女')}</option>{students.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}</select></>}
+      {!students.length && <p>{admin ? t('No students are available.', '暫無學員。') : selfStudent ? t('Your student profile is not linked yet.', '尚未連結你的學員資料。') : t('No linked children are available.', '暫無已連結子女。')}</p>}
+      {studentId && <ChildPackages revision={revision} admin={admin} selfStudent={selfStudent} canAssignPackage={role === 'tier1_admin'} studentName={students.find(student => student.id === studentId)?.name ?? studentId} key={studentId} studentId={studentId} offers={offers} settings={settings} csrfToken={csrfToken} expired={expired} t={t} reloadCatalogue={load} catalogueLoading={loading || error}/>}
     </>}
   </section>;
 }
-function ChildPackages({studentId, studentName, admin, canAssignPackage, revision, offers, settings, csrfToken, expired, t, reloadCatalogue, catalogueLoading}: ProtectedProps & {studentId: string; studentName: string; admin: boolean; canAssignPackage: boolean; revision: number; offers: Offer[]; settings: Settings; reloadCatalogue: () => Promise<void>; catalogueLoading: boolean}) {
+function ChildPackages({studentId, studentName, admin, selfStudent, canAssignPackage, revision, offers, settings, csrfToken, expired, t, reloadCatalogue, catalogueLoading}: ProtectedProps & {studentId: string; studentName: string; admin: boolean; selfStudent: boolean; canAssignPackage: boolean; revision: number; offers: Offer[]; settings: Settings; reloadCatalogue: () => Promise<void>; catalogueLoading: boolean}) {
   const api = useProtectedRequest(expired); const [purchases, setPurchases] = useState<Purchase[]>([]); const [credits, setCredits] = useState<CreditPackage[]>([]);
   const [offerId, setOfferId] = useState(''); const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState(false); const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [retry, setRetry] = useState(false); const [review, setReview] = useState(false); const [notice, setNotice] = useState('');
@@ -75,7 +77,7 @@ function ChildPackages({studentId, studentName, admin, canAssignPackage, revisio
   }
   if (denied) return <section className="panel section-gap"><p role="alert">{t('This child’s financial records are unavailable. Reload packages to check your current access.', '無法存取此子女的財務紀錄，請重新載入套票以檢查目前權限。')}</p></section>;
   const locked = busy || loading || catalogueLoading || loadError;
-  return <section className="section-gap"><div className="page-heading page-heading-compact"><h2>{admin ? t('Student packages', '學員套票') : t('Child packages', '子女套票')}</h2><RefreshButton label={t('Reload purchases and credits', '重新載入購買及堂數')} loading={loading} disabled={busy || loading} onClick={load}/></div>
+  return <section className="section-gap"><div className="page-heading page-heading-compact"><h2>{admin ? t('Student packages', '學員套票') : selfStudent ? t('My packages', '我的套票') : t('Child packages', '子女套票')}</h2><RefreshButton label={t('Reload purchases and credits', '重新載入購買及堂數')} loading={loading} disabled={busy || loading} onClick={load}/></div>
     {error && <p role="alert" className="error">{error}</p>}{notice && <p role="status" className="success">{notice}</p>}
     {loading ? <p role="status">{t('Loading purchases and credits…', '載入購買及堂數中…')}</p> : loadError ? <p role="alert">{t('Could not load purchases and credits. Reload to retry.', '未能載入購買及堂數，請重新載入。')}</p> : <>
       {(!admin || canAssignPackage) && <form className="panel" onSubmit={create}><label htmlFor="purchase-offer">{t('Package offer', '套票選項')}</label><select id="purchase-offer" required disabled={locked || retry || review} value={offerId} onChange={e => setOfferId(e.target.value)}><option value="">{t('Choose a package offer', '選擇套票')}</option>{offers.filter(offer => offer.active).map(offer => <option value={offer.id} key={offer.id}>{offer.name} · {offer.credits} {t('credits', '堂')} · {money(offer.priceMinor)}</option>)}</select>

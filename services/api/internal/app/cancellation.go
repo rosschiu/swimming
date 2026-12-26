@@ -104,7 +104,7 @@ func loadCancellation(ctx context.Context, tx pgx.Tx, w http.ResponseWriter, stu
 }
 
 func (a *API) previewCancellation(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" {
+	if !canActAsGuardian(s.User) {
 		fail(w, 403, "forbidden", "Guardian access is required")
 		return
 	}
@@ -130,7 +130,7 @@ func (a *API) previewCancellation(w http.ResponseWriter, r *http.Request, s Sess
 }
 
 func (a *API) cancelBooking(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" {
+	if !canActAsGuardian(s.User) {
 		fail(w, 403, "forbidden", "Guardian access is required")
 		return
 	}

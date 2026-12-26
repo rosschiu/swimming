@@ -32,7 +32,8 @@ const lessonChangeSelect = `SELECT r.id,b.id,b.student_id,st.name,r.original_cla
 	JOIN students st ON st.id=b.student_id JOIN class_sessions original ON original.id=r.original_class_id`
 
 const lessonChangeHistoryScope = `($1='admin' OR ($1='tier1_admin' AND EXISTS (SELECT 1 FROM admin_coach_assignments aca WHERE aca.admin_user_id=$2 AND aca.coach_user_id=original.coach_id)) OR ($1='coach' AND original.coach_id=$2)
-	OR ($1='parent' AND EXISTS (SELECT 1 FROM student_access sa WHERE sa.student_id=b.student_id AND sa.user_id=$2 AND sa.kind='guardian')))`
+	OR ($1='parent' AND EXISTS (SELECT 1 FROM student_access sa WHERE sa.student_id=b.student_id AND sa.user_id=$2 AND sa.kind='guardian'))
+	OR ($1='student' AND EXISTS (SELECT 1 FROM users u WHERE u.id=$2 AND u.self_managed) AND EXISTS (SELECT 1 FROM student_access sa WHERE sa.student_id=b.student_id AND sa.user_id=$2 AND sa.kind='self')))`
 
 func scanLessonChange(row pgx.Row) (LessonChange, error) {
 	var x LessonChange
@@ -51,7 +52,7 @@ func (a *API) lessonChangeRoutes(mux *http.ServeMux) {
 }
 
 func (a *API) listLessonChanges(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
+	if !canActAsGuardian(s.User) && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian, coach or administrator access is required")
 		return
 	}
@@ -99,7 +100,7 @@ func (a *API) listLessonChanges(w http.ResponseWriter, r *http.Request, s Sessio
 }
 
 func (a *API) getLessonChange(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
+	if !canActAsGuardian(s.User) && s.User.Role != "coach" && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian, coach or administrator access is required")
 		return
 	}
@@ -445,7 +446,7 @@ func (a *API) respondLessonChange(w http.ResponseWriter, r *http.Request, tx pgx
 
 // withdrawLessonChange lets a linked guardian close a pending request; the original booking was never moved.
 func (a *API) withdrawLessonChange(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" {
+	if !canActAsGuardian(s.User) {
 		fail(w, 403, "forbidden", "Guardian access is required")
 		return
 	}

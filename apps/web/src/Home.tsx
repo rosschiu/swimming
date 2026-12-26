@@ -10,7 +10,7 @@ type HomeStudent = components['schemas']['HomeStudent'];
 type HomeClass = components['schemas']['HomeClass'];
 type Lesson = components['schemas']['ClassSession'];
 type Follow = (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
-type Props = Pick<ProtectedProps, 'expired' | 't'> & { name: string; csrfToken?: string; follow: Follow };
+type Props = Pick<ProtectedProps, 'expired' | 't'> & { name: string; csrfToken?: string; selfManaged?: boolean; follow: Follow };
 
 function RouteLink({ to, follow, className, children }: { to: Route; follow: Follow; className?: string; children: ReactNode }) {
   return <a className={className} href={routePath(to)} onClick={event => follow(event, to)}>{children}</a>;
@@ -38,7 +38,7 @@ function LessonSummary({ lesson, t }: { lesson: Lesson; t: ProtectedProps['t'] }
   </div>;
 }
 
-function SwimmerCard({ student, guardian, follow, t }: { student: HomeStudent; guardian: boolean; follow: Follow; t: ProtectedProps['t'] }) {
+function SwimmerCard({ student, guardian, canManageTickets, follow, t }: { student: HomeStudent; guardian: boolean; canManageTickets: boolean; follow: Follow; t: ProtectedProps['t'] }) {
   const profile: Route = { view: 'students', studentId: student.id };
   const credits = student.credits;
   return <section className="home-card" aria-labelledby={`swimmer-${student.id}`}>
@@ -60,14 +60,14 @@ function SwimmerCard({ student, guardian, follow, t }: { student: HomeStudent; g
       <progress max={pack.credits} value={pack.remaining} aria-label={t('Remaining prepaid lessons', '剩餘預繳堂數')}/>
       <span>{t(`${pack.makeupLeft} makeups left`, `可調堂數 ${pack.makeupLeft}`)}{pack.expiresOn && ' · ' + pack.expiresOn}</span>
     </div>)}
-    {credits && credits.available + credits.reserved <= 1 && (guardian ?
+    {credits && credits.available + credits.reserved <= 1 && (canManageTickets ?
       <RouteLink className="button-link" to={{ view: 'packages' }} follow={follow}>{t('Renew tuition', '續費')}</RouteLink> :
       <p>{t('Ask your guardian to renew tuition.', '請家長續費。')}</p>)}
     {student.pendingChanges > 0 && <p className="chip">{t(`${student.pendingChanges} lesson change awaiting the coach`, `${student.pendingChanges} 項調課申請待教練處理`)}</p>}
     <div className="home-actions">
       <RouteLink className="button-link" to={profile} follow={follow}>{guardian ? t('Lessons and booking', '課堂及預約') : t('My lessons and progress', '我的課堂及進度')}</RouteLink>
       {!guardian && <RouteLink className="button-link outline-link" to={{ view: 'schedule' }} follow={follow}>{t('Reserve a class', '預約課堂')}</RouteLink>}
-      {guardian && credits && credits.available === 0 && <RouteLink className="button-link outline-link" to={{ view: 'packages' }} follow={follow}>{t('Buy lessons', '購買課堂')}</RouteLink>}
+      {canManageTickets && credits && credits.available === 0 && <RouteLink className="button-link outline-link" to={{ view: 'packages' }} follow={follow}>{t('Buy lessons', '購買課堂')}</RouteLink>}
     </div>
   </section>;
 }
@@ -89,7 +89,7 @@ function ClassList({ classes, admin, follow, t }: { classes: HomeClass[]; admin:
   })}</ul>;
 }
 
-export default function Home({ expired, t, name, csrfToken = '', follow }: Props) {
+export default function Home({ expired, t, name, csrfToken = '', selfManaged = false, follow }: Props) {
   const api = useProtectedRequest(expired);
   const [summary, setSummary] = useState<Summary | 'error' | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
@@ -115,7 +115,7 @@ export default function Home({ expired, t, name, csrfToken = '', follow }: Props
       <button type="button" aria-pressed={viewMode === 'week'} onClick={() => setViewMode('week')}>{t('Weekly view', '每週時間表')}</button>
     </div>}
     {isFamily && viewMode === 'cards' && (summary.students.length
-      ? summary.students.map(student => <SwimmerCard key={student.id} student={student} guardian={summary.role === 'parent'} follow={follow} t={t}/>)
+      ? summary.students.map(student => <SwimmerCard key={student.id} student={student} guardian={summary.role === 'parent'} canManageTickets={summary.role === 'parent' || Boolean(selfManaged)} follow={follow} t={t}/>)
       : <div className="panel empty"><h2>{t('No swimmers linked yet', '尚未連結學員')}</h2><p>{t('Your school will link your swimmer to this account.', '學校會將學員連結至此帳戶。')}</p></div>)}
     {isFamily && viewMode === 'week' && (
       <Schedule embedded csrfToken={csrfToken} expired={expired} t={t} role={summary.role} follow={follow}/>

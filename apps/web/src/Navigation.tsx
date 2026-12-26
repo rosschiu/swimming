@@ -20,9 +20,10 @@ export function useCompactLayout() {
   return compact;
 }
 
-function items(role: Role, unread: number, t: Translate): Item[] {
+function items(role: Role, unread: number, t: Translate, selfManaged = false): Item[] {
   const isAdmin = role === 'admin' || role === 'tier1_admin';
   const isFamily = role === 'student' || role === 'parent';
+  const canSelfManage = role === 'student' && selfManaged;
   const list: Item[] = [{
     view: 'home',
     label: isFamily ? t('Classes', '課堂') : t('Home', '主頁'),
@@ -36,9 +37,9 @@ function items(role: Role, unread: number, t: Translate): Item[] {
     tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : isAdmin ? t('Students', '學員') : undefined,
   });
   if (isFamily) list.push({ view: 'resources', label: t('Resources', '資源'), tab: t('Resources', '資源') });
-  if (role !== 'student') list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || isAdmin ? t('Requests', '申請') : undefined });
+  if (role !== 'student' || canSelfManage) list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || isAdmin ? t('Requests', '申請') : undefined });
   list.push({ view: 'schedule', label: isFamily ? t('Class catalogue', '課堂目錄') : t('Schedule', '時間表'), tab: isAdmin || role === 'coach' ? t('Schedule', '時間表') : undefined });
-  if (isAdmin) list.push({ view: 'packages', label: t('Packages and payments', '套票及付款') });
+  if (isAdmin || canSelfManage) list.push({ view: 'packages', label: t('Packages and payments', '套票及付款') });
   if (isAdmin || role === 'coach') list.push({ view: 'availability', label: t('Availability', '可授課時間') });
   if (!isFamily) list.push({ view: 'resources', label: t('Resources', '資源') });
   if (isFamily) list.push({ view: 'email-preferences', label: t('Email shared teaching updates', '電郵通知設定') });
@@ -47,7 +48,7 @@ function items(role: Role, unread: number, t: Translate): Item[] {
 }
 
 type Props = {
-  role: Role; name: string; roleLabel: string; unread: number; view: View | 'unavailable'; compact: boolean; busy: boolean; t: Translate;
+  role: Role; selfManaged?: boolean; name: string; roleLabel: string; unread: number; view: View | 'unavailable'; compact: boolean; busy: boolean; t: Translate;
   follow: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
   onLanguage: () => void; onSignOut: () => void;
 };
@@ -77,12 +78,12 @@ function TabIcon({ view, role }: { view: View | 'more'; role?: Role }) {
   }
 }
 
-export default function Navigation({ role, name, roleLabel, unread, view, compact, busy, t, follow, onLanguage, onSignOut }: Props) {
+export default function Navigation({ role, selfManaged = false, name, roleLabel, unread, view, compact, busy, t, follow, onLanguage, onSignOut }: Props) {
   const [more, setMore] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   function closeSheet() { setMore(false); moreButton.current?.focus(); }
-  const all = items(role, unread, t);
+  const all = items(role, unread, t, selfManaged);
   useEffect(() => { setMore(false); }, [view]);
   useEffect(() => {
     if (!more) return;

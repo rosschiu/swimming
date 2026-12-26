@@ -24,7 +24,7 @@ type enrolmentSummary struct {
 }
 
 func (a *API) listStudentEnrolments(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && s.User.Role != "admin" {
+	if !canActAsGuardian(s.User) && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian or administrator access is required")
 		return
 	}

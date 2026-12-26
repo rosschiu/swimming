@@ -12,15 +12,16 @@ import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtec
 
 type StudentBooking = components['schemas']['StudentBooking'];
 type Follow = (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
-type BookingProps = ProtectedProps & { studentId: string; role: 'admin' | 'tier1_admin' | 'parent' | 'student'; follow?: Follow };
+type BookingProps = ProtectedProps & { studentId: string; role: 'admin' | 'tier1_admin' | 'parent' | 'student'; selfManaged?: boolean; follow?: Follow };
 
 function upcomingEnd(from: string) {
   return shiftHkDate(from, 92);
 }
 
-export default function StudentBookings({ student, expired, t, csrfToken, role, onBooked, follow }: ProtectedProps & {
+export default function StudentBookings({ student, expired, t, csrfToken, role, selfManaged = false, onBooked, follow }: ProtectedProps & {
   student: Student;
   role: 'admin' | 'tier1_admin' | 'parent' | 'student';
+  selfManaged?: boolean;
   onBooked: () => void;
   follow?: Follow;
 }) {
@@ -64,7 +65,7 @@ export default function StudentBookings({ student, expired, t, csrfToken, role, 
   return <section className="section-gap" aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`}>{t('Booked lessons', '已預約課堂')}</h2>
     <p className="muted">{t('All dates and times are Hong Kong time.', '所有日期及時間均為香港時間。')}</p>
-    {role !== 'student' && <>
+    {(role !== 'student' || selfManaged) && <>
       <BookingForm student={student} admin={role === 'admin' || role === 'tier1_admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={startsAt => refreshBookings([startsAt])}/>
       <EnrolmentForm student={student} admin={role === 'admin' || role === 'tier1_admin'} csrfToken={csrfToken} expired={expired} t={t} onBooked={refreshBookings}/>
     </>}
@@ -92,6 +93,7 @@ export default function StudentBookings({ student, expired, t, csrfToken, role, 
       key={`${studentId}:${range.revision}`}
       studentId={studentId}
       role={role}
+      selfManaged={selfManaged}
       mode={mode}
       follow={follow}
       csrfToken={csrfToken}
@@ -106,7 +108,7 @@ export default function StudentBookings({ student, expired, t, csrfToken, role, 
   </section>;
 }
 
-function BookingResults({ studentId, role, mode, follow, csrfToken, expired, t, from, to, onEnsureWeek, onRetry, onChanged }: BookingProps & {
+function BookingResults({ studentId, role, selfManaged = false, mode, follow, csrfToken, expired, t, from, to, onEnsureWeek, onRetry, onChanged }: BookingProps & {
   mode: 'week' | 'list';
   from: string;
   to: string;
@@ -156,7 +158,7 @@ function BookingResults({ studentId, role, mode, follow, csrfToken, expired, t, 
         {cancellation && <p className="muted">{cancellation.bySchool ? t('Cancelled by the school', '學校已取消') : cancellation.timing === 'early' ? t('Cancelled on time', '準時取消') : t('Cancelled late', '逾時取消')} · {creditLabel(cancellation.creditOutcome, t)}</p>}
         {active && !attendance && Date.parse(lesson.startsAt) > Date.now() && <div className="form-actions">
           <RequestLessonChange studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t}/>
-          {role === 'parent' && <CancelLesson studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t} onCancelled={updated => {
+          {(role === 'parent' || (role === 'student' && selfManaged)) && <CancelLesson studentId={studentId} bookingId={id} csrfToken={csrfToken} expired={expired} t={t} onCancelled={updated => {
             setResult(previous => Array.isArray(previous) ? previous.map(item => item.id === updated.id ? updated : item) : previous);
             onChanged();
           }}/>}

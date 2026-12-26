@@ -152,7 +152,7 @@ func homeStudents(ctx context.Context, tx pgx.Tx, s Session, now, today time.Tim
 			}
 			x.NextLesson = &booking
 		}
-		if s.User.Role == "parent" {
+		if canActAsGuardian(s.User) {
 			if err = tx.QueryRow(ctx, "SELECT count(*) FROM lesson_change_requests r JOIN bookings b ON b.id=r.booking_id WHERE b.student_id=$1 AND r.status='pending'", x.ID).Scan(&x.PendingChanges); err != nil {
 				return nil, err
 			}

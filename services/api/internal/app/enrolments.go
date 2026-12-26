@@ -47,7 +47,7 @@ type enrolmentInput struct {
 }
 
 func (a *API) createEnrolment(w http.ResponseWriter, r *http.Request, s Session) {
-	if s.User.Role != "parent" && !isAdminRole(s.User.Role) {
+	if !canActAsGuardian(s.User) && !isAdminRole(s.User.Role) {
 		fail(w, 403, "forbidden", "Guardian or administrator access is required")
 		return
 	}
