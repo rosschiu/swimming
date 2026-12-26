@@ -6,14 +6,23 @@ export const deliveryStatuses = ['pending', 'leased', 'sent', 'retry', 'failed',
 export type DeliveryStatus = typeof deliveryStatuses[number];
 export const setupSections = ['places', 'skills', 'availability', 'lessons', 'bookings'] as const;
 export type SetupSection = typeof setupSections[number];
+export const scheduleTabs = ['week', 'list', 'attendance'] as const;
+export type ScheduleTab = typeof scheduleTabs[number];
 export const resourceCategories = ['contest_news', 'pools_districts', 'coach_team', 'forum_articles'] as const;
 export type ResourceCategory = typeof resourceCategories[number];
-export type Route = { view: View; studentId?: string; bookingId?: string; auditEntityId?: string; classId?: string; deliveryStatus?: DeliveryStatus; setupSection?: SetupSection; resourceCategory?: ResourceCategory; lessonChangeStatus?: 'pending'; lessonChangeId?: string } | { view: 'unavailable' };
+export type Route = { view: View; studentId?: string; bookingId?: string; auditEntityId?: string; classId?: string; scheduleTab?: ScheduleTab; attendanceClassId?: string; deliveryStatus?: DeliveryStatus; setupSection?: SetupSection; resourceCategory?: ResourceCategory; lessonChangeStatus?: 'pending'; lessonChangeId?: string } | { view: 'unavailable' };
 const paths: Record<View, string> = { home: '/home', students: '/students', accounts: '/accounts', audit: '/audit', schedule: '/schedule', setup: '/setup', availability: '/availability', notifications: '/notifications', deliveries: '/notification-deliveries', packages: '/packages', 'lesson-changes': '/lesson-changes', 'missing-attendance': '/missing-attendance', resources: '/resources', 'email-preferences': '/email-preferences' };
 
 export function parseRoute(path: string, search = ''): Route {
   if (path === paths.audit) {
     return { view: 'audit', auditEntityId: new URLSearchParams(search).get('entityId') || undefined };
+  }
+  if (path === paths.schedule) {
+    const params = new URLSearchParams(search);
+    const tab = params.get('tab');
+    const scheduleTab = scheduleTabs.find(value => value === tab);
+    const attendanceClassId = params.get('classId') || undefined;
+    return { view: 'schedule', ...(scheduleTab && { scheduleTab }), ...(attendanceClassId && { attendanceClassId }) };
   }
   if (path === paths.setup) {
     const section = new URLSearchParams(search).get('section');
@@ -60,6 +69,12 @@ export function routePath(route: Route): string {
   if (route.view === 'lesson-changes' && route.studentId && route.lessonChangeId) return `/lesson-changes/${encodeURIComponent(route.studentId)}/${encodeURIComponent(route.lessonChangeId)}`;
   if (route.view === 'lesson-changes' && route.lessonChangeStatus) return `${paths['lesson-changes']}?status=pending`;
   if (route.view === 'schedule' && route.classId) return `/schedule/${encodeURIComponent(route.classId)}/roster`;
+  if (route.view === 'schedule' && (route.scheduleTab || route.attendanceClassId)) {
+    const params = new URLSearchParams();
+    if (route.scheduleTab) params.set('tab', route.scheduleTab);
+    if (route.attendanceClassId) params.set('classId', route.attendanceClassId);
+    return `${paths.schedule}?${params}`;
+  }
   if (route.view === 'students' && route.studentId) {
     const profile = `/students/${encodeURIComponent(route.studentId)}`;
     if (route.bookingId) return `${profile}/bookings/${encodeURIComponent(route.bookingId)}`;

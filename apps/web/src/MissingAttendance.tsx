@@ -85,6 +85,11 @@ export function RosterPage({ classId, admin, follow, ...props }: ProtectedProps 
         <button type="button" className="outline" onClick={() => void load()}>{t('Retry lesson', '重試載入課堂')}</button>
       </> : <>
         <p>{classLabel(lesson)}</p>
+        {!lesson.cancelledAt && <div className="heading-actions section-gap">
+          <a className="button-link" href={routePath({ view: 'schedule', scheduleTab: 'attendance', attendanceClassId: classId })} onClick={event => follow(event, { view: 'schedule', scheduleTab: 'attendance', attendanceClassId: classId })}>
+            {t('Open attendance sheet', '開啟點名表')}
+          </a>
+        </div>}
         <ClassRoster {...props} classId={classId} follow={follow}/>
       </>}
   </section>;

@@ -19,6 +19,7 @@ type Props = ProtectedProps & {
   shiftWeek: (offset: number) => void;
   follow?: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
   renderStudentAction?: (lesson: ClassSession) => ReactNode;
+  onTakeAttendance?: (lesson: ClassSession) => void;
   onEdit?: (lesson: ClassSession) => void;
   onSubstitute?: (lesson: ClassSession) => void;
   onCancelImpact?: (lesson: ClassSession) => void;
@@ -34,6 +35,7 @@ export default function CoachWeek({
   shiftWeek,
   follow,
   renderStudentAction,
+  onTakeAttendance,
   onEdit,
   onSubstitute,
   onCancelImpact,
@@ -139,10 +141,11 @@ export default function CoachWeek({
           {selectedVacancy && <span className={`tag tag-vacancy-${selectedVacancy.status}`}>{selectedVacancy.remaining}/{selectedVacancy.capacity} · {vacancyLabel(selectedVacancy, t)}</span>}
           {selectedBooking && <span className={`tag ${selectedBooking.isMakeup ? 'tag-makeup' : 'tag-regular'}`}>{selectedBooking.isMakeup ? t('Make-up class', '補堂') : t('Regular class', '原班')}</span>}
         </div>
-        {isAdmin && <div className="heading-actions section-gap">
-          {onEdit && !selected.cancelledAt && <button type="button" className="outline" onClick={() => { closeSession(); onEdit(selected); }}>{t('Edit', '編輯')}</button>}
-          {onSubstitute && !selected.cancelledAt && Date.parse(selected.startsAt) > Date.now() && <button type="button" className="outline" onClick={() => { closeSession(); onSubstitute(selected); }}>{t('Substitute coach', '代課教練')}</button>}
-          {onCancelImpact && <button type="button" className="outline" onClick={() => { closeSession(); onCancelImpact(selected); }}>{t('Review cancellation impact', '檢視取消課堂影響')}</button>}
+        {staff && (onTakeAttendance || isAdmin) && <div className="heading-actions section-gap">
+          {onTakeAttendance && !selected.cancelledAt && <button type="button" onClick={() => { closeSession(); onTakeAttendance(selected); }}>{t('Take attendance', '進入點名表')}</button>}
+          {isAdmin && onEdit && !selected.cancelledAt && <button type="button" className="outline" onClick={() => { closeSession(); onEdit(selected); }}>{t('Edit', '編輯')}</button>}
+          {isAdmin && onSubstitute && !selected.cancelledAt && Date.parse(selected.startsAt) > Date.now() && <button type="button" className="outline" onClick={() => { closeSession(); onSubstitute(selected); }}>{t('Substitute coach', '代課教練')}</button>}
+          {isAdmin && onCancelImpact && <button type="button" className="outline" onClick={() => { closeSession(); onCancelImpact(selected); }}>{t('Review cancellation impact', '檢視取消課堂影響')}</button>}
         </div>}
         {staff && (selected.students?.length ?? 0) > 0 && <div className="session-quick-students">
           <strong>{t('Students in this session', '本堂學員')}</strong>

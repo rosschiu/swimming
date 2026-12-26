@@ -432,7 +432,7 @@ it.each([
 });
 
 it('opens both current work queues from the administrator landing summary', async () => {
-  at('/');
+  at('/home');
   const delivery = { id: 'd1', recipientName: 'Amy’s guardian', status: 'failed', version: 2, createdAt: '2030-01-01T00:00:00Z' };
   const mock = api('admin', path => {
     if (path.endsWith('/admin/action-queue')) return response({ purchasesAwaitingExpiry: 7, failedEmailDeliveries: 3, pendingLessonChanges: 0, classesMissingAttendance: 0 });
@@ -446,7 +446,7 @@ it('opens both current work queues from the administrator landing summary', asyn
   expect(await screen.findByLabelText('Purchase queue')).toHaveValue('awaiting_expiry');
   expect(mock).toHaveBeenCalledWith('/api/v1/purchases?status=awaiting_expiry', expect.anything());
 
-  pop('/');
+  pop('/home');
   const failure = await screen.findByRole('link', { name: 'Failed email deliveries' });
   expect(failure.closest('li')).toHaveTextContent('3');
   expect(failure).toHaveAttribute('href', '/notification-deliveries?status=failed');
@@ -490,7 +490,7 @@ it('restores the failed delivery filter directly and through browser history', a
 });
 
 it('retries a failed administrator summary and shows a translated empty queue', async () => {
-  at('/');
+  at('/home');
   const failed = deferred();
   let attempts = 0;
   api('admin', path => path.endsWith('/admin/action-queue') ? ++attempts === 1 ? failed.promise : response({ purchasesAwaitingExpiry: 0, failedEmailDeliveries: 0, pendingLessonChanges: 0, classesMissingAttendance: 0 }) : undefined);
@@ -516,7 +516,7 @@ it.each([
 });
 
 it('opens the pending lesson change queue and restores it without stale history', async () => {
-  at('/');
+  at('/home');
   const first = deferred();
   let pendingLoads = 0;
   const mock = api('admin', path => {
@@ -543,7 +543,7 @@ it('opens the pending lesson change queue and restores it without stale history'
 });
 
 it('loads paged missing attendance and opens the exact roster with browser history', async () => {
-  at('/');
+  at('/home');
   const first = { id: 'night-class', startsAt: '2026-10-02T15:30:00Z', endsAt: '2026-10-02T17:00:00Z',
     classTypeName: 'Night group', venueName: 'Kowloon pool', coachName: 'Coach Chan', unmarkedBookings: 2 };
   const older = { ...first, id: 'older', classTypeName: 'Older group' };

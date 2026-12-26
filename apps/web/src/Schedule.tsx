@@ -1,7 +1,7 @@
 import BookingForm from './BookingForm';
 import type { components } from './generated/api';
 import { Fragment, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { routePath, type Route } from './navigation';
+import { routePath, type Route, type ScheduleTab } from './navigation';
 import CoachWeek from './CoachWeek';
 import WeeklyAttendanceMatrix, { type AttendanceMatrixUpdate } from './WeeklyAttendanceMatrix';
 import { useCompactLayout } from './Navigation';
@@ -12,9 +12,23 @@ import { APIError, type User } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 import { bookingCreditCovers, hkDate, hkTime, rangeEnd, closureReason, levelCapacity, type PoolClosure, regionNames, type Venue, type ClassType, type ClassSession, type ClassSeries, type AdminUser } from './scheduling';
 
-export default function Schedule({ csrfToken, expired, t, role, follow, embedded }: ProtectedProps & { role: User['role']; follow?: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void; embedded?: boolean }) {
+const hkYear = (value: Date) => new Intl.DateTimeFormat('en', { timeZone: 'Asia/Hong_Kong', year: 'numeric' }).format(value);
+function coachLessonDay(value: string, t: ProtectedProps['t']) {
+  const date = new Date(value);
+  const year = hkYear(date) === hkYear(new Date()) ? {} : { year: 'numeric' } as const;
+  return new Intl.DateTimeFormat(t('en-GB', 'zh-HK'), { timeZone: 'Asia/Hong_Kong', weekday: 'short', day: 'numeric', month: 'short', ...year }).format(date);
+}
+
+export default function Schedule({ csrfToken, expired, t, role, follow, embedded, initialTab, initialAttendanceClassId }: ProtectedProps & {
+  role: User['role'];
+  follow?: (event: MouseEvent<HTMLAnchorElement>, next: Route) => void;
+  embedded?: boolean;
+  initialTab?: ScheduleTab;
+  initialAttendanceClassId?: string;
+}) {
   const api = useProtectedRequest(expired);
   const [home,setHome] = useState<components['schemas']['Home']>();
+  const [coachHome, setCoachHome] = useState<components['schemas']['Home']>();
   const [bookings, setBookings] = useState<components['schemas']['StudentBooking'][]>([]);
   const [studentId,setStudentId] = useState('');
   const [selection,setSelection] = useState<ClassSession>();
@@ -71,8 +85,36 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
   const [first, last] = loadedRange.split('–');
   const compact = useCompactLayout();
   const phoneCoach = compact && role === 'coach';
-  const [tab, setTab] = useState<'week' | 'list' | 'attendance'>('week');
+  const [tab, setTab] = useState<ScheduleTab>(() => (initialTab && (initialTab !== 'attendance' || admin || role === 'coach') ? initialTab : 'week'));
+  const [attendanceClassId, setAttendanceClassId] = useState(initialAttendanceClassId ?? '');
   const [filters, setFilters] = useState(false);
+  useEffect(() => {
+    if (initialTab && (initialTab !== 'attendance' || admin || role === 'coach')) setTab(initialTab);
+    if (initialAttendanceClassId !== undefined) setAttendanceClassId(initialAttendanceClassId);
+  }, [initialTab, initialAttendanceClassId, admin, role]);
+  const targetClassChecked = useRef('');
+  useEffect(() => {
+    if (!attendanceClassId || loading || classes.some(c => c.id === attendanceClassId) || targetClassChecked.current === attendanceClassId) return;
+    targetClassChecked.current = attendanceClassId;
+    void api<ClassSession>(`/classes/${encodeURIComponent(attendanceClassId)}`).then(lesson => {
+      const start = hkDate(new Date(lesson.startsAt));
+      const end = rangeEnd(start);
+      setFrom(start);
+      setTo(end);
+      void load(start, end);
+    }).catch(() => undefined);
+  }, [attendanceClassId, loading, classes, api]);
+  function openAttendanceFor(classId: string, startsAt?: string) {
+    setAttendanceClassId(classId);
+    setTab('attendance');
+    if (startsAt && !classes.some(c => c.id === classId)) {
+      const start = hkDate(new Date(startsAt));
+      const end = rangeEnd(start);
+      setFrom(start);
+      setTo(end);
+      void load(start, end);
+    }
+  }
   const week = first && last === rangeEnd(first);
   const dayAt = (offset: number) => hkDate(new Date(Date.parse(first) + offset * 86400000));
   function shiftWeek(offset: number) {
@@ -135,6 +177,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
         admin ? api<{items: AdminUser[]}>('/users?role=coach') : Promise.resolve({ items: [] }),
         admin ? api<{items: ClassSeries[]}>(`/class-series?${new URLSearchParams({ from, to })}`) : Promise.resolve({ items: [] }),
         role === 'student' ? api<components['schemas']['Home']>('/home') : undefined,
+        role === 'coach' && !embedded ? api<components['schemas']['Home']>('/home').catch(() => undefined) : undefined,
       ]);
       if (current !== listGeneration.current) return;
       const booked = await Promise.all((results[5]?.students ?? []).map(x =>
@@ -142,6 +185,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
       if (current !== listGeneration.current) return;
       setBookings(booked.flatMap(r => r.items));
       setHome(results[5]);
+      setCoachHome(results[6]);
       setClosures(results[0].closures ?? []); setLoadedRange(`${from}–${to}`); setClasses(results[0].items); setVenues(results[1].items); setTypes(results[2].items); setCoaches(results[3].items); setSeries(results[4].items);
     } catch (e) { if (current === listGeneration.current && !isAborted(e)) { setHome(undefined); setClasses([]); setSeries([]); setLoadedRange(''); setError(t('Could not load the schedule. Please retry.', '未能載入時間表，請重試。')); } }
     finally { if (current === listGeneration.current) setLoading(false); }
@@ -228,6 +272,7 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
         shiftWeek={shiftWeek}
         follow={follow}
         renderStudentAction={reserve}
+        onTakeAttendance={admin || role === 'coach' ? (lesson => openAttendanceFor(lesson.id, lesson.startsAt)) : undefined}
         onEdit={admin ? edit : undefined}
         onSubstitute={admin ? (lesson => { setTab('list'); setSubstituteClassId(lesson.id); }) : undefined}
         onCancelImpact={admin ? (lesson => { setTab('list'); setImpactClassId(lesson.id); }) : undefined}
@@ -236,6 +281,8 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
         t={t}
       /> : tab === 'attendance' && (admin || role === 'coach') ? <WeeklyAttendanceMatrix
         classes={classes}
+        selectedClassId={attendanceClassId}
+        onSelectClass={setAttendanceClassId}
         csrfToken={csrfToken}
         expired={expired}
         t={t}
@@ -243,6 +290,34 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
         onOpenRoster={classId => { setTab('list'); setRosterClassId(classId); }}
         onSaved={applyAttendanceUpdates}
       /> : <>
+      {role === 'coach' && coachHome?.role === 'coach' && Array.isArray(coachHome.classes) && <div className="coach-today-merged section-gap">
+        {coachHome.pendingLessonChanges > 0 && <a className="notice-banner" href={routePath({ view: 'lesson-changes', lessonChangeStatus: 'pending' })} onClick={event => follow?.(event, { view: 'lesson-changes', lessonChangeStatus: 'pending' })}>
+          {t(`${coachHome.pendingLessonChanges} lesson change ${coachHome.pendingLessonChanges === 1 ? 'request needs' : 'requests need'} your decision`, `${coachHome.pendingLessonChanges} 項調課申請待你決定`)}<span aria-hidden="true">›</span>
+        </a>}
+        <section className="home-card" aria-labelledby="coach-today-lessons">
+          <h2 id="coach-today-lessons">{t('Today & upcoming lessons', '今日及即將進行的課堂')}</h2>
+          {!coachHome.classes.length ? <p className="muted">{t('No upcoming lessons assigned to you.', '你暫時沒有獲分配的課堂。')}</p> : (() => {
+            let day = '';
+            return <ul className="class-list">{coachHome.classes.map(item => {
+              const label = coachLessonDay(item.class.startsAt, t);
+              const heading = label !== day ? (day = label) : null;
+              return <li key={item.class.id}>
+                {heading && <p className="eyebrow class-day">{heading}</p>}
+                <div className="coach-merged-row">
+                  <a className="class-row" href={routePath({ view: 'schedule', classId: item.class.id })} onClick={event => follow?.(event, { view: 'schedule', classId: item.class.id })}>
+                    <span className="class-time">{hkTime(item.class.startsAt)}–{hkTime(item.class.endsAt)}</span>
+                    <span className="class-body"><strong>{item.class.classTypeName}</strong><span className="muted">{item.class.venueName}</span></span>
+                    <span className="class-count"><span className="count-pill">{t(`${item.booked} booked`, `${item.booked} 人`)}</span>{item.unmarked > 0 && new Date(item.class.startsAt) <= new Date() && <span className="chip">{t(`${item.unmarked} to mark`, `${item.unmarked} 待點名`)}</span>}</span>
+                  </a>
+                  <button type="button" className="outline coach-merged-attendance-btn" onClick={() => openAttendanceFor(item.class.id, item.class.startsAt)}>
+                    {t('Take attendance', '點名')}
+                  </button>
+                </div>
+              </li>;
+            })}</ul>;
+          })()}
+        </section>
+      </div>}
       <p role="status" className="result-count">{classes.length} {t('classes', '堂課')}{loadedRange && ` · ${t('Loaded dates', '已載入日期')}: ${loadedRange}`}</p>
       {admin && capacityTotal > 0 && <section className="package-balance">
         <strong>{t('Class occupancy','課堂入座率')} · {Math.round(100*enrolledTotal/capacityTotal)}%</strong>
@@ -298,6 +373,8 @@ export default function Schedule({ csrfToken, expired, t, role, follow, embedded
                 onClick={() => setSubstituteClassId(substituteClassId === c.id ? null : c.id)}>{t('Substitute coach', '代課教練')}</button>}
               {admin && <button className="outline" aria-expanded={impactOpen} aria-label={`${t('Review cancellation impact', '檢視取消課堂影響')} ${label}`}
                 onClick={() => setImpactClassId(impactOpen ? null : c.id)}>{t('Review cancellation impact', '檢視取消課堂影響')}</button>}
+              {!c.cancelledAt && <button type="button" aria-label={`${t('Take attendance', '進入點名表')} ${label}`}
+                onClick={() => openAttendanceFor(c.id, c.startsAt)}>{t('Take attendance', '進入點名表')}</button>}
               <button className="outline" aria-expanded={rosterOpen} aria-label={`${t('View roster', '查看名單')} ${label}`}
                 onClick={() => setRosterClassId(rosterOpen ? null : c.id)}>{t('View roster', '查看名單')}</button>
             </div>}

@@ -77,8 +77,9 @@ it('shows compact coach weekly grid initially, opens session details on click wi
   expect(follow).toHaveBeenCalledWith(expect.anything(), { view: 'students', studentId: 'amy' });
 });
 
-it('takes attendance in the weekly matrix using Tick, Cross, Open, and dropdown selection', async () => {
+it('requires selecting a specific class before marking attendance and supports entering attendance directly from a class dialog', async () => {
   const today = hkDate();
+  const tomorrow = shiftHkDate(today, 1);
   const session = {
     id: 'c1', venueId: 'v1', classTypeId: 't1', classTypeVersion: 1, coachId: 'coach1',
     startsAt: `${today}T09:00:00+08:00`, endsAt: `${today}T10:00:00+08:00`,
@@ -91,6 +92,12 @@ it('takes attendance in the weekly matrix using Tick, Cross, Open, and dropdown 
       { bookingId: 'b3', studentId: 'chloe', studentName: 'Chloe Ng', isMakeup: false, attendanceStatus: 'present' },
     ],
   };
+  const otherSession = {
+    ...session, id: 'c2',
+    startsAt: `${tomorrow}T11:00:00+08:00`, endsAt: `${tomorrow}T12:00:00+08:00`,
+    classTypeName: 'Intermediate Backstroke',
+    students: [{ bookingId: 'b4', studentId: 'dan', studentName: 'Dan Ho', isMakeup: false }],
+  };
   const savedWrites: Array<{ path: string; body: unknown }> = [];
   vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => {
     if (options?.method === 'PUT') {
@@ -99,18 +106,24 @@ it('takes attendance in the weekly matrix using Tick, Cross, Open, and dropdown 
     }
     if (path.endsWith('/venues')) return response({ items: [venue] });
     if (path.endsWith('/class-types')) return response({ items: [classType] });
-    if (path.includes('/classes?')) return response({ items: [session], closures: [] });
+    if (path.endsWith('/classes/c2/roster')) return response({ classId: 'c2', capacity: 4, items: [] });
+    if (path.includes('/classes?')) return response({ items: [session, otherSession], closures: [] });
     return response({ items: [] });
   }));
 
   const user = userEvent.setup();
   render(<Schedule role="coach" csrfToken="csrf" expired={() => false} t={t}/>);
 
+  // First entrance: Schedule -> Attendance requires picking a specific class first.
   await user.click(await screen.findByRole('button', { name: 'Attendance' }));
   const matrix = await screen.findByRole('region', { name: 'Attendance matrix table' });
+  expect(within(matrix).queryByRole('button', { name: /Save attendance/ })).not.toBeInTheDocument();
+  expect(within(matrix).queryByText('Amy Chan')).not.toBeInTheDocument();
 
-  // Saved student shows saved badge without editable buttons.
+  // Select the first class to execute attendance strictly for that class.
+  await user.selectOptions(within(matrix).getByLabelText('Class to mark'), 'c1');
   expect(within(matrix).getByText('✓ Present', { selector: '.matrix-saved-badge' })).toBeVisible();
+  expect(within(matrix).queryByText('Dan Ho')).not.toBeInTheDocument();
 
   // Select Tick for Amy, Cross for Ben, then toggle Ben back to Open and select Ill via dropdown.
   await user.click(within(matrix).getByRole('button', { name: /Tick present Amy Chan/ }));
@@ -128,6 +141,16 @@ it('takes attendance in the weekly matrix using Tick, Cross, Open, and dropdown 
     { path: '/api/v1/classes/c1/roster/b1/attendance', body: { status: 'present' } },
     { path: '/api/v1/classes/c1/roster/b2/attendance', body: { status: 'ill' } },
   ]);
+
+  // Second entrance: Schedule -> Week -> click class -> Take attendance jumps directly to that class.
+  await user.click(screen.getByRole('button', { name: 'Week' }));
+  const secondTile = await screen.findByRole('button', { name: new RegExp(`${tomorrow} 11:00.*Intermediate Backstroke`) });
+  await user.click(secondTile);
+  const dialog = document.querySelector('.coach-week dialog') as HTMLElement;
+  await user.click(within(dialog).getByRole('button', { name: 'Take attendance' }));
+  const attendanceRegion = await screen.findByRole('region', { name: 'Attendance matrix table' });
+  expect(within(attendanceRegion).getByLabelText('Class to mark')).toHaveValue('c2');
+  expect(within(attendanceRegion).getByText('Dan Ho')).toBeVisible();
 });
 
 it('shows student weekly calendar view with click-to-open make-up session classmates', async () => {

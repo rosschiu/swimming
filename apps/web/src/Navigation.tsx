@@ -24,11 +24,26 @@ function items(role: Role, unread: number, t: Translate, selfManaged = false): I
   const isAdmin = role === 'admin' || role === 'tier1_admin';
   const isFamily = role === 'student' || role === 'parent';
   const canSelfManage = role === 'student' && selfManaged;
-  const list: Item[] = [{
-    view: 'home',
-    label: isFamily ? t('Classes', '課堂') : t('Home', '主頁'),
-    tab: role === 'coach' ? t('Today', '今日') : isFamily ? t('Classes', '課堂') : t('Home', '主頁'),
-  }];
+  const list: Item[] = [];
+  if (role === 'coach') {
+    list.push({ view: 'schedule', label: t('Schedule', '時間表'), tab: t('Schedule', '時間表') });
+    list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: t('Requests', '申請') });
+    list.push({ view: 'notifications', label: `${t('Notifications', '通知')} (${unread})`, tab: t('Inbox', '通知'), badge: unread });
+    list.push({ view: 'students', label: t('Students', '學員') });
+    list.push({ view: 'availability', label: t('Availability', '可授課時間') });
+    list.push({ view: 'resources', label: t('Resources', '資源') });
+    return list;
+  }
+  if (isAdmin) {
+    list.push({ view: 'schedule', label: t('Schedule', '時間表'), tab: t('Schedule', '時間表') });
+    list.push({ view: 'home', label: t('Home', '主頁'), tab: t('Home', '主頁') });
+  } else {
+    list.push({
+      view: 'home',
+      label: t('Classes', '課堂'),
+      tab: t('Classes', '課堂'),
+    });
+  }
   if (!isAdmin) list.push({ view: 'notifications', label: `${t('Notifications', '通知')} (${unread})`, tab: t('Inbox', '通知'), badge: unread });
   if (role === 'admin') list.push({ view: 'deliveries', label: t('Notification deliveries', '通知寄送') });
   list.push({
@@ -37,10 +52,10 @@ function items(role: Role, unread: number, t: Translate, selfManaged = false): I
     tab: role === 'parent' ? t('Children', '子女') : role === 'student' ? t('Profile', '我的資料') : isAdmin ? t('Students', '學員') : undefined,
   });
   if (isFamily) list.push({ view: 'resources', label: t('Resources', '資源'), tab: t('Resources', '資源') });
-  if (role !== 'student' || canSelfManage) list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: role === 'coach' || isAdmin ? t('Requests', '申請') : undefined });
-  list.push({ view: 'schedule', label: isFamily ? t('Class catalogue', '課堂目錄') : t('Schedule', '時間表'), tab: isAdmin || role === 'coach' ? t('Schedule', '時間表') : undefined });
+  if (role !== 'student' || canSelfManage) list.push({ view: 'lesson-changes', label: t('Lesson changes', '調課申請'), tab: isAdmin ? t('Requests', '申請') : undefined });
+  if (!isAdmin) list.push({ view: 'schedule', label: t('Class catalogue', '課堂目錄') });
   if (isAdmin || canSelfManage) list.push({ view: 'packages', label: t('Packages and payments', '套票及付款') });
-  if (isAdmin || role === 'coach') list.push({ view: 'availability', label: t('Availability', '可授課時間') });
+  if (isAdmin) list.push({ view: 'availability', label: t('Availability', '可授課時間') });
   if (!isFamily) list.push({ view: 'resources', label: t('Resources', '資源') });
   if (isFamily) list.push({ view: 'email-preferences', label: t('Email shared teaching updates', '電郵通知設定') });
   if (role === 'admin') list.push({ view: 'setup', label: t('School setup', '學校設定') }, { view: 'accounts', label: t('Accounts', '帳戶') }, { view: 'audit', label: t('Audit history', '操作紀錄') });
@@ -100,10 +115,7 @@ export default function Navigation({ role, selfManaged = false, name, roleLabel,
     <nav aria-label={t('Main navigation', '主選單')}>{all.map(item => link(item, 'nav-item'))}</nav>
     <p className="sidebar-note">{t('Only records you are authorised to access appear here.', '這裡只顯示你獲授權查看的資料。')}</p></aside>;
 
-  const coachTabOrder: View[] = ['schedule', 'lesson-changes', 'notifications', 'home'];
-  const tabs = role === 'coach'
-    ? coachTabOrder.map(target => all.find(item => item.view === target)).filter((item): item is Item => Boolean(item))
-    : all.filter(item => item.tab);
+  const tabs = all.filter(item => item.tab);
   const rest = all.filter(item => !item.tab);
   const moreActive = rest.some(item => item.view === view);
   return <>
