@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { components } from './generated/api';
 import { APIError, type User } from './api';
 import { MediaPicker, NoteMediaList, uploadDrafts, type MediaDraft } from './NoteMedia';
+import RefreshButton from './RefreshButton';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 type ProgressNote = components['schemas']['ProgressNote'];
@@ -85,7 +86,7 @@ export default function ProgressNotes({ studentId, role, csrfToken, expired, t }
   }
   const current = notes.find(note => note.id === editing?.id);
   return <section className="section-gap" aria-labelledby="progress-title">
-    <div className="page-heading"><h2 id="progress-title">{t('Progress notes', '進度紀錄')}</h2><button className="outline" onClick={load} disabled={loading || busy}>{t('Reload notes', '重新載入紀錄')}</button></div>
+    <div className="page-heading page-heading-compact"><h2 id="progress-title">{t('Progress notes', '進度紀錄')}</h2><RefreshButton label={t('Reload notes', '重新載入紀錄')} loading={loading} disabled={loading || busy} onClick={load}/></div>
     <p className="muted">{t('Notes and corrections are shared immediately with linked families and the student. Times are Hong Kong time.', '紀錄及更正會即時分享予已連結的家長及學員。時間以香港時間顯示。')}</p>
     {error && <p role="alert" className="error">{error}</p>}{notice && <p role="status" className="success">{notice}</p>}
     {loading ? <p role="status">{t('Loading progress notes…', '載入進度紀錄中…')}</p> : loadError ? <div><p role="alert">{t('Could not load progress notes. Your entries are preserved.', '未能載入進度紀錄，已保留輸入內容。')}</p><button onClick={load} disabled={busy}>{t('Retry loading notes', '重試載入紀錄')}</button></div> : notes.length ? <ul className="link-list">{notes.map(note => <li key={note.id}><article>{note.lesson && <p className="muted">{t('Lesson', '課堂')}: {note.lesson.name} · <time dateTime={note.lesson.startsAt}>{lessonTime(note.lesson.startsAt)}</time></p>}{note.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{note.body}</p>}{note.media?.length ? <NoteMediaList media={note.media} t={t}/> : null}<p className="muted">{t('Recorded by', '記錄者')} {note.authorName} · <time dateTime={note.createdAt}>{time(note.createdAt)}</time></p>{note.version > 1 && <p className="muted">{t('Last corrected by', '最後更正者')} {note.updatedByName} · <time dateTime={note.updatedAt}>{time(note.updatedAt)}</time> · {t('Version', '版本')} {note.version}</p>}{note.editable && <button className="outline" disabled={busy || !!editing} onClick={() => { setEditing(note); setCorrection(note.body); setReason(''); setNeedsReview(false); setError(''); setNotice(''); }}>{t('Correct note', '更正紀錄')}</button>}</article></li>)}</ul> : <p>{t('No progress notes yet.', '暫無進度紀錄。')}</p>}

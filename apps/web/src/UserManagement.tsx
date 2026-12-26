@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import ProfileSections from './ProfileSections';
 import ImportStudents from './ImportStudents';
+import RefreshButton from './RefreshButton';
 import { APIError, type Student } from './api';
 import type { components } from './generated/api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
@@ -125,7 +126,7 @@ export default function UserManagement({ csrfToken, expired, t, students }: Prot
     total: users.filter(u => u.active).length,
   };
 
-  return <section><div className="page-heading"><div><p className="eyebrow">{t('ACCESS MANAGEMENT', '權限管理')}</p><h1>{t('Accounts & invitations', '帳戶及邀請')}</h1><p className="muted">{t('Manage school access, Tier 1 Administrator coach teams, and active billable accounts.', '管理學校權限、一級管理員教練分組及啟用中的收費帳戶。')}</p></div><button className="outline" disabled={loading || busy} onClick={() => void load(true)}>{t('Refresh', '重新載入')}</button></div>
+  return <section><div className="page-heading"><div><p className="eyebrow">{t('ACCESS MANAGEMENT', '權限管理')}</p><h1>{t('Accounts & invitations', '帳戶及邀請')}</h1><p className="muted">{t('Manage school access, Tier 1 Administrator coach teams, and active billable accounts.', '管理學校權限、一級管理員教練分組及啟用中的收費帳戶。')}</p></div><RefreshButton label={t('Refresh', '重新載入')} loading={loading} disabled={loading || busy} onClick={() => void load(true)}/></div>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
     <ProfileSections compact label={t('Account sections', '帳戶分類')} onChange={id => { if (id === 'teams') void loadAssignments(); }} sections={[
       { id: 'accounts', label: t('Accounts', '帳戶'), content: <>

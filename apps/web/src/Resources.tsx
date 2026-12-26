@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { APIError } from './api';
 import { resourceCategories, type ResourceCategory } from './navigation';
+import RefreshButton from './RefreshButton';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 export type SchoolResource = {
@@ -172,15 +173,21 @@ export default function Resources({ canEdit, category: initialCategory, onCatego
 
   return (
     <section className="resources-page">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">{t('CLUB RESOURCES', '泳會資源中心')}</p>
-          <h1>{t('Resources', '資源')}</h1>
-          <p className="muted">{t('Contest news, pools & districts, coaching team, and training forum from Dik Wing Association.', '迪泳會最新比賽消息、各區泳池地點、教練團隊及訓練討論區。')}</p>
+      <div className="page-heading page-heading-compact">
+        <div className="heading-with-info-wrap">
+          <div className="heading-with-info">
+            <h1>{t('Resources', '資源')}</h1>
+            <details className="heading-info">
+              <summary aria-label={t('About club resources', '資源說明')} title={t('About club resources', '資源說明')}>
+                <span aria-hidden="true">i</span>
+              </summary>
+              <p className="muted heading-info-body">{t('Contest news, pools & districts, coaching team, and training forum from Dik Wing Association.', '迪泳會最新比賽消息、各區泳池地點、教練團隊及訓練討論區。')}</p>
+            </details>
+          </div>
         </div>
-        <div className="heading-actions">
+        <div className="heading-actions heading-actions-row">
           {canEdit && <button disabled={busy || loading} onClick={startCreate}>{t('Add resource', '新增資源')}</button>}
-          <button className="outline" disabled={busy || loading} onClick={() => void load()}>{t('Refresh', '重新載入')}</button>
+          <RefreshButton label={t('Refresh', '重新載入')} loading={loading} disabled={busy || loading} onClick={() => void load()}/>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { routePath, type Route } from './navigation';
+import RefreshButton from './RefreshButton';
 import type { components } from './generated/api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
@@ -65,7 +66,7 @@ export default function Notifications({ csrfToken, expired, t, coach, follow, on
     }
   }
 
-  return <section><div className="page-heading"><div><h1>{t('Notifications', '通知')}</h1><p className="muted">{t('Coach notices, booking updates, and teaching cycle renewal reminders.', '教練通知、預約更新及新一期課程續費提醒。')}</p></div><button className="outline" disabled={loading || reading !== null} onClick={() => load()}>{t('Refresh', '重新載入')}</button></div>
+  return <section><div className="page-heading page-heading-compact"><div className="heading-with-info-wrap"><div className="heading-with-info"><h1>{t('Notifications', '通知')}</h1><details className="heading-info"><summary aria-label={t('About notifications', '通知說明')} title={t('About notifications', '通知說明')}><span aria-hidden="true">i</span></summary><p className="muted heading-info-body">{t('Coach notices, booking updates, and teaching cycle renewal reminders.', '教練通知、預約更新及新一期課程續費提醒。')}</p></details></div></div><RefreshButton label={t('Refresh', '重新載入')} loading={loading} disabled={loading || reading !== null} onClick={() => load()}/></div>
     {error && <p role="alert" className="error">{error}</p>}{loading && <p role="status">{t('Loading notifications…', '載入通知中…')}</p>}
     <p className="muted">{t('Times shown in Hong Kong time.', '時間以香港時間顯示。')}</p><div className="record-list">{items.map(item => {
       const isDecision = item.kind === 'lesson_change.approved' || item.kind === 'lesson_change.rejected';

@@ -4,6 +4,7 @@ import { APIError, type Student, type User } from './api';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 import PackageCatalogue, { money, PolicyTerms, type Offer } from './PackageCatalogue';
 import PurchaseHistory, { Credits, mockPayments } from './PurchaseHistory';
+import RefreshButton from './RefreshButton';
 type Settings = components['schemas']['CreditSettings'];
 type Purchase = components['schemas']['Purchase'];
 type CreditPackage = components['schemas']['CreditPackage'];
@@ -32,7 +33,7 @@ export default function Packages({ role, csrfToken, expired, t }: ProtectedProps
   }
   useEffect(() => { if (admin || role === 'parent') void load(); }, [api, queue]);
   if (!admin && role !== 'parent') return null;
-  return <section><div className="page-heading"><div><h1>{t('Packages and payments', '套票及付款')}</h1><p className="muted">{mockPayments ? t('Simulation only. No money is charged or transferred.', '僅供模擬，不會收取或轉移任何款項。') : t('Pay the school directly. An administrator confirms payment and issues credits.', '請直接向學校付款，管理員確認收款後發放堂數。')}</p></div><button className="outline" disabled={loading} onClick={load}>{t('Reload packages', '重新載入套票')}</button></div>
+  return <section><div className="page-heading page-heading-compact"><div><h1>{t('Packages and payments', '套票及付款')}</h1><p className="muted">{mockPayments ? t('Simulation only. No money is charged or transferred.', '僅供模擬，不會收取或轉移任何款項。') : t('Pay the school directly. An administrator confirms payment and issues credits.', '請直接向學校付款，管理員確認收款後發放堂數。')}</p></div><RefreshButton label={t('Reload packages', '重新載入套票')} loading={loading} onClick={load}/></div>
     {error && <section className="panel"><p role="alert">{t('Could not load packages. Please retry.', '未能載入套票，請重試。')}</p><button disabled={loading} onClick={load}>{t('Retry loading packages', '重試載入套票')}</button></section>}{!settings ? !error && <p role="status">{t('Loading packages…', '載入套票中…')}</p> : admin ? <>
       {superAdmin && <PackageCatalogue csrfToken={csrfToken} expired={expired} t={t} offers={offers} settings={settings} reload={load} loading={loading || error}/>}
       <label htmlFor="purchase-queue">{t('Purchase queue', '購買待辦')}</label><select id="purchase-queue" value={queue} disabled={loading} onChange={e => setQueue(e.target.value)}><option value="awaiting_expiry">{t('Awaiting expiry', '等待到期日')}</option><option value="pending_payment">{t('Awaiting payment','等待付款')}</option><option value="">{t('All purchases', '所有購買')}</option></select>
@@ -74,7 +75,7 @@ function ChildPackages({studentId, studentName, admin, canAssignPackage, revisio
   }
   if (denied) return <section className="panel section-gap"><p role="alert">{t('This child’s financial records are unavailable. Reload packages to check your current access.', '無法存取此子女的財務紀錄，請重新載入套票以檢查目前權限。')}</p></section>;
   const locked = busy || loading || catalogueLoading || loadError;
-  return <section className="section-gap"><div className="page-heading"><h2>{admin ? t('Student packages', '學員套票') : t('Child packages', '子女套票')}</h2><button className="outline" disabled={busy || loading} onClick={load}>{t('Reload purchases and credits', '重新載入購買及堂數')}</button></div>
+  return <section className="section-gap"><div className="page-heading page-heading-compact"><h2>{admin ? t('Student packages', '學員套票') : t('Child packages', '子女套票')}</h2><RefreshButton label={t('Reload purchases and credits', '重新載入購買及堂數')} loading={loading} disabled={busy || loading} onClick={load}/></div>
     {error && <p role="alert" className="error">{error}</p>}{notice && <p role="status" className="success">{notice}</p>}
     {loading ? <p role="status">{t('Loading purchases and credits…', '載入購買及堂數中…')}</p> : loadError ? <p role="alert">{t('Could not load purchases and credits. Reload to retry.', '未能載入購買及堂數，請重新載入。')}</p> : <>
       {(!admin || canAssignPackage) && <form className="panel" onSubmit={create}><label htmlFor="purchase-offer">{t('Package offer', '套票選項')}</label><select id="purchase-offer" required disabled={locked || retry || review} value={offerId} onChange={e => setOfferId(e.target.value)}><option value="">{t('Choose a package offer', '選擇套票')}</option>{offers.filter(offer => offer.active).map(offer => <option value={offer.id} key={offer.id}>{offer.name} · {offer.credits} {t('credits', '堂')} · {money(offer.priceMinor)}</option>)}</select>
