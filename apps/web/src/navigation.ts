@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import type { User } from './api';
 
-export type View = 'home' | 'students' | 'accounts' | 'audit' | 'schedule' | 'setup' | 'availability' | 'notifications' | 'deliveries' | 'packages' | 'lesson-changes' | 'missing-attendance' | 'resources' | 'email-preferences';
+export type View = 'home' | 'students' | 'accounts' | 'audit' | 'schedule' | 'setup' | 'availability' | 'notifications' | 'deliveries' | 'packages' | 'lesson-changes' | 'missing-attendance' | 'resources' | 'email-preferences' | 'change-password';
 export const deliveryStatuses = ['pending', 'leased', 'sent', 'retry', 'failed', 'suppressed'] as const;
 export type DeliveryStatus = typeof deliveryStatuses[number];
 export const setupSections = ['places', 'skills', 'availability', 'lessons', 'bookings'] as const;
@@ -11,7 +11,7 @@ export type ScheduleTab = typeof scheduleTabs[number];
 export const resourceCategories = ['contest_news', 'pools_districts', 'lcsd_hours', 'coach_team', 'forum_articles'] as const;
 export type ResourceCategory = typeof resourceCategories[number];
 export type Route = { view: View; studentId?: string; bookingId?: string; auditEntityId?: string; classId?: string; scheduleTab?: ScheduleTab; attendanceClassId?: string; deliveryStatus?: DeliveryStatus; setupSection?: SetupSection; resourceCategory?: ResourceCategory; lessonChangeStatus?: 'pending'; lessonChangeId?: string } | { view: 'unavailable' };
-const paths: Record<View, string> = { home: '/home', students: '/students', accounts: '/accounts', audit: '/audit', schedule: '/schedule', setup: '/setup', availability: '/availability', notifications: '/notifications', deliveries: '/notification-deliveries', packages: '/packages', 'lesson-changes': '/lesson-changes', 'missing-attendance': '/missing-attendance', resources: '/resources', 'email-preferences': '/email-preferences' };
+const paths: Record<View, string> = { home: '/home', students: '/students', accounts: '/accounts', audit: '/audit', schedule: '/schedule', setup: '/setup', availability: '/availability', notifications: '/notifications', deliveries: '/notification-deliveries', packages: '/packages', 'lesson-changes': '/lesson-changes', 'missing-attendance': '/missing-attendance', resources: '/resources', 'email-preferences': '/email-preferences', 'change-password': '/change-password' };
 
 export function parseRoute(path: string, search = ''): Route {
   if (path === paths.audit) {
@@ -93,6 +93,7 @@ export function canView(route: Route, role: User['role'], selfManaged = false): 
     case 'packages': return isAdmin || role === 'parent' || canSelfManage;
     case 'notifications': return role === 'parent' || role === 'student' || role === 'coach';
     case 'email-preferences': return role === 'parent' || role === 'student';
+    case 'change-password': return true;
     case 'resources': return true;
     case 'availability': return isAdmin || role === 'coach';
     case 'missing-attendance': return isAdmin;

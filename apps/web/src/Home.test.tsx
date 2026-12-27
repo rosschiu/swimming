@@ -116,7 +116,7 @@ it('uses bottom tabs and a dismissible More sheet on phones', async () => {
   const user = userEvent.setup();
   await user.click(within(tabs).getByRole('button', { name: 'More' }));
   const sheet = screen.getByRole('dialog', { name: 'More' });
-  expect(within(sheet).getAllByRole('link').map(link => link.textContent)).toEqual(['Lesson changes', 'Class catalogue', 'Email shared teaching updates']);
+  expect(within(sheet).getAllByRole('link').map(link => link.textContent)).toEqual(['Lesson changes', 'Class catalogue', 'Email shared teaching updates', 'Change password']);
   expect(within(sheet).getByRole('link', { name: 'Lesson changes' })).toHaveFocus();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -136,7 +136,7 @@ it('keeps the full coach sidebar with Schedule first and no separate Home link o
   mockAPI('coach', () => response({ role: 'coach', today: '2030-01-07', students: [], classes: [], pendingLessonChanges: 0, unreadNotifications: 0 }));
   await act(async () => { render(<App />); });
   const nav = await screen.findByRole('navigation', { name: 'Main navigation' });
-  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Schedule', 'Lesson changes', 'Notifications (2)', 'Students', 'Availability', 'Resources']);
+  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Schedule', 'Lesson changes', 'Notifications (2)', 'Students', 'Availability', 'Resources', 'Change password']);
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 

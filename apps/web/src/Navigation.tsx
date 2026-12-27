@@ -32,6 +32,7 @@ function items(role: Role, unread: number, t: Translate, selfManaged = false): I
     list.push({ view: 'students', label: t('Students', '學員') });
     list.push({ view: 'availability', label: t('Availability', '可授課時間') });
     list.push({ view: 'resources', label: t('Resources', '資源') });
+    list.push({ view: 'change-password', label: t('Change password', '更改密碼') });
     return list;
   }
   if (isAdmin) {
@@ -59,6 +60,7 @@ function items(role: Role, unread: number, t: Translate, selfManaged = false): I
   if (!isFamily) list.push({ view: 'resources', label: t('Resources', '資源') });
   if (isFamily) list.push({ view: 'email-preferences', label: t('Email shared teaching updates', '電郵通知設定') });
   if (role === 'admin') list.push({ view: 'setup', label: t('School setup', '學校設定') }, { view: 'accounts', label: t('Accounts', '帳戶') }, { view: 'audit', label: t('Audit history', '操作紀錄') });
+  list.push({ view: 'change-password', label: t('Change password', '更改密碼') });
   return list;
 }
 

@@ -60,6 +60,7 @@ func (a *API) identityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/accept-invitation", func(w http.ResponseWriter, r *http.Request) { a.consumeAuthToken(w, r, "invitation") })
 	mux.HandleFunc("POST /api/v1/auth/password-reset/request", a.requestReset)
 	mux.HandleFunc("POST /api/v1/auth/password-reset/confirm", func(w http.ResponseWriter, r *http.Request) { a.consumeAuthToken(w, r, "password_reset") })
+	mux.HandleFunc("POST /api/v1/auth/change-password", a.auth(a.changePassword))
 	mux.HandleFunc("GET /api/v1/students/{id}/relationships", a.auth(a.listRelationships))
 	mux.HandleFunc("PUT /api/v1/students/{id}/relationships/{userId}", a.auth(a.putRelationship))
 	mux.HandleFunc("DELETE /api/v1/students/{id}/relationships/{userId}", a.auth(a.deleteRelationship))
@@ -512,6 +513,85 @@ func (a *API) revokeInvitation(w http.ResponseWriter, r *http.Request, s Session
 }
 func validPassword(password string) bool {
 	return len(password) >= 12 && len(password) <= 72 && utf8.ValidString(password) && strings.TrimSpace(password) != "" && !strings.ContainsRune(password, 0)
+}
+func (a *API) changePassword(w http.ResponseWriter, r *http.Request, s Session) {
+	if !a.allowLogin(r, "change-password:"+s.User.ID) {
+		fail(w, 429, "rate_limited", "Too many attempts; try again shortly")
+		return
+	}
+	var input struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.CurrentPassword == "" {
+		fail(w, 422, "validation_error", "Enter your current password")
+		return
+	}
+	if !validPassword(input.NewPassword) {
+		fail(w, 422, "validation_error", "Use a password of 12–72 UTF-8 bytes that is not all whitespace")
+		return
+	}
+	if input.CurrentPassword == input.NewPassword {
+		fail(w, 422, "validation_error", "Choose a new password that differs from your current password")
+		return
+	}
+	c, err := r.Cookie(cookieName)
+	if err != nil || len(c.Value) != 64 {
+		fail(w, 401, "unauthenticated", "Sign in to continue")
+		return
+	}
+	currentSessionHash := hashToken(c.Value)
+	ctx := r.Context()
+	tx, err := a.beginIdentity(ctx)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var currentHash *string
+	var active bool
+	err = tx.QueryRow(ctx, "SELECT password_hash,active FROM users WHERE id=$1 FOR UPDATE", s.User.ID).Scan(&currentHash, &active)
+	if errors.Is(err, pgx.ErrNoRows) || !active || currentHash == nil {
+		fail(w, 401, "unauthenticated", "Sign in to continue")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(*currentHash), []byte(input.CurrentPassword)) != nil {
+		fail(w, 400, "invalid_current_password", "Current password is incorrect")
+		return
+	}
+	nextHash, err := bcrypt.GenerateFromPassword([]byte(input.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, "UPDATE users SET password_hash=$2,version=version+1 WHERE id=$1", s.User.ID, string(nextHash)); err != nil {
+		internal(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2", s.User.ID, currentSessionHash); err != nil {
+		internal(w, err)
+		return
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM auth_tokens WHERE user_id=$1 AND purpose='password_reset' AND consumed_at IS NULL", s.User.ID); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = audit(ctx, tx, s.User.ID, "user.password.changed", s.User.ID, map[string]any{"userId": s.User.ID}); err != nil {
+		internal(w, err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 func (a *API) consumeAuthToken(w http.ResponseWriter, r *http.Request, purpose string) {
 	if !a.validOrigin(w, r) {

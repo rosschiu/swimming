@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { APIError } from './api';
 import { resourceCategories, type ResourceCategory } from './navigation';
 import RefreshButton from './RefreshButton';
+import RichTextEditor from './RichTextEditor';
+import { looksLikeRichHtml, sanitizeResourceHtml } from './richText';
 import { isAborted, useProtectedRequest, type ProtectedProps } from './useProtectedRequest';
 
 export type SchoolResource = {
@@ -343,8 +345,16 @@ export default function Resources({ canEdit, category: initialCategory, onCatego
               <input id="res-summary" maxLength={500} value={summary} disabled={busy} onChange={e => setSummary(e.target.value)}/>
             </div>
             <div className="full-row">
-              <label htmlFor="res-body">{t('Details', '詳細內容')}</label>
-              <textarea id="res-body" rows={4} maxLength={4000} value={body} disabled={busy} onChange={e => setBody(e.target.value)}/>
+              <label htmlFor="res-body">{t('Details (Rich text CMS)', '詳細內容（富文本編輯器）')}</label>
+              <RichTextEditor
+                key={editing ? `edit:${editing.id}:${editing.version}` : 'create'}
+                id="res-body"
+                label={t('Details (Rich text CMS)', '詳細內容（富文本編輯器）')}
+                value={body}
+                disabled={busy}
+                onChange={setBody}
+                t={t}
+              />
             </div>
             <div className="full-row">
               <label htmlFor="res-url">{t('Website link (https://…)', '網頁連結 (https://…)')}</label>
@@ -438,7 +448,9 @@ export default function Resources({ canEdit, category: initialCategory, onCatego
                 {!item.active && <span className="tag tag-vacancy-full">{t('Hidden', '已隱藏')}</span>}
               </div>
               {item.summary && <p className="resource-summary"><strong>{item.summary}</strong></p>}
-              {item.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.body}</p>}
+              {item.body && (looksLikeRichHtml(item.body)
+                ? <div className="resource-rich-body" dangerouslySetInnerHTML={{ __html: sanitizeResourceHtml(item.body) }} />
+                : <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.body}</p>)}
               <div className="form-actions">
                 {item.url && (
                   <a className="button-link" href={item.url} target="_blank" rel="noopener noreferrer">
