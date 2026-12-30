@@ -1527,6 +1527,9 @@ export interface components {
             id: string;
             name: string;
             level: string;
+            mobile?: string;
+            email?: string;
+            birthYearMonth?: string;
             version: number;
         };
         Auth: {
@@ -2620,6 +2623,9 @@ export interface components {
             row: number;
             studentName: string;
             level: string;
+            mobile?: string;
+            email?: string;
+            birthYearMonth?: string;
             guardians: components["schemas"]["ImportGuardian"][];
             credits: number;
             /** Format: date */

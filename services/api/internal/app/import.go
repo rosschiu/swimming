@@ -27,17 +27,23 @@ const (
 
 var errImportTooLarge = errors.New("too many rows")
 
-type importColumn struct{ key, en, zh string }
+type importColumn struct {
+	key, en, zh string
+	aliases     []string
+}
 
 var importColumns = []importColumn{
-	{"student", "Student name", "學員姓名"},
-	{"level", "Level", "程度"},
-	{"guardian", "Guardian name", "家長姓名"},
-	{"guardianEmail", "Guardian email", "家長電郵"},
-	{"guardian2", "Second guardian name", "第二位家長姓名"},
-	{"guardian2Email", "Second guardian email", "第二位家長電郵"},
-	{"credits", "Credits", "剩餘堂數"},
-	{"expiresOn", "Credits expire on", "堂數到期日"},
+	{"student", "Student name", "學員姓名", nil},
+	{"level", "Level", "程度", nil},
+	{"mobile", "Mobile", "手機號碼", []string{"Student mobile", "Phone", "手提電話", "聯絡電話"}},
+	{"email", "Email", "電郵", []string{"Student email", "學員電郵"}},
+	{"birthYearMonth", "Birth year and month", "出生年月", []string{"Birth month", "Birth year/month", "出生年份及月份"}},
+	{"guardian", "Guardian name", "家長姓名", nil},
+	{"guardianEmail", "Guardian email", "家長電郵", nil},
+	{"guardian2", "Second guardian name", "第二位家長姓名", nil},
+	{"guardian2Email", "Second guardian email", "第二位家長電郵", nil},
+	{"credits", "Credits", "剩餘堂數", nil},
+	{"expiresOn", "Credits expire on", "堂數到期日", nil},
 }
 
 type ImportGuardian struct {
@@ -47,13 +53,16 @@ type ImportGuardian struct {
 }
 
 type ImportRow struct {
-	Row         int              `json:"row"`
-	StudentName string           `json:"studentName"`
-	Level       string           `json:"level"`
-	Guardians   []ImportGuardian `json:"guardians"`
-	Credits     int              `json:"credits"`
-	ExpiresOn   string           `json:"expiresOn,omitempty"`
-	Errors      []string         `json:"errors"`
+	Row            int              `json:"row"`
+	StudentName    string           `json:"studentName"`
+	Level          string           `json:"level"`
+	Mobile         string           `json:"mobile,omitempty"`
+	Email          string           `json:"email,omitempty"`
+	BirthYearMonth string           `json:"birthYearMonth,omitempty"`
+	Guardians      []ImportGuardian `json:"guardians"`
+	Credits        int              `json:"credits"`
+	ExpiresOn      string           `json:"expiresOn,omitempty"`
+	Errors         []string         `json:"errors"`
 }
 
 type ImportSummary struct {
@@ -94,7 +103,7 @@ func (a *API) importTemplate(w http.ResponseWriter, r *http.Request, s Session) 
 	for i, c := range importColumns {
 		header[i] = c.en
 	}
-	example := []string{"Example Swimmer", "Beginner", "Example Guardian", "guardian@example.com", "", "", "8", a.now().In(hongKong).AddDate(0, 6, 0).Format("2006-01-02")}
+	example := []string{"Example Swimmer", "Beginner", "9123 4567", "swimmer@example.com", "2018-05", "Example Guardian", "guardian@example.com", "", "", "8", a.now().In(hongKong).AddDate(0, 6, 0).Format("2006-01-02")}
 	w.Header().Set("Content-Type", xlsxMediaType)
 	w.Header().Set("Content-Disposition", `attachment; filename="swimcoach-import-template.xlsx"`)
 	w.Header().Set("Cache-Control", "no-store")
@@ -148,7 +157,16 @@ func (a *API) buildImportPreview(ctx context.Context, tx pgx.Tx, data []byte, sh
 		}
 		known := false
 		for _, c := range importColumns {
-			if strings.EqualFold(heading, c.en) || heading == c.zh {
+			matched := strings.EqualFold(heading, c.en) || heading == c.zh
+			for _, alias := range c.aliases {
+				if matched {
+					break
+				}
+				if strings.EqualFold(heading, alias) {
+					matched = true
+				}
+			}
+			if matched {
 				if _, dup := columns[c.key]; dup {
 					p.Errors = append(p.Errors, "The column \""+heading+"\" appears twice.")
 				}
@@ -188,6 +206,27 @@ func (a *API) buildImportPreview(ctx context.Context, tx pgx.Tx, data []byte, sh
 		}
 		if !validName(row.Level) {
 			problem("Level must be 1–100 characters.")
+		}
+		if rawMobile := cell(raw, "mobile"); rawMobile != "" {
+			if mobile, ok := normalizeStudentMobile(rawMobile); ok {
+				row.Mobile = mobile
+			} else {
+				problem("Mobile must be 6–30 characters using digits, spaces, +, -, or parentheses.")
+			}
+		}
+		if rawEmail := cell(raw, "email"); rawEmail != "" {
+			if email, ok := normalizeStudentEmail(rawEmail); ok {
+				row.Email = email
+			} else {
+				problem("Student email must be a valid email address.")
+			}
+		}
+		if rawBirth := cell(raw, "birthYearMonth"); rawBirth != "" {
+			if ym, ok := importBirthYearMonth(rawBirth); ok {
+				row.BirthYearMonth = ym
+			} else {
+				problem("Birth year and month must be YYYY-MM (for example 2018-05).")
+			}
 		}
 		for _, g := range [][2]string{{"guardian", "guardianEmail"}, {"guardian2", "guardian2Email"}} {
 			name, email := cell(raw, g[0]), strings.ToLower(cell(raw, g[1]))
@@ -310,6 +349,20 @@ func importDate(value string) string {
 	return value
 }
 
+// importBirthYearMonth accepts YYYY-MM, YYYY/MM, YYYY-MM-DD, or an Excel date serial number and returns YYYY-MM.
+func importBirthYearMonth(value string) (string, bool) {
+	v := strings.TrimSpace(value)
+	if v == "" {
+		return "", true
+	}
+	if !strings.ContainsAny(v, "-/") {
+		if converted := importDate(v); converted != v {
+			return normalizeBirthYearMonth(converted)
+		}
+	}
+	return normalizeBirthYearMonth(v)
+}
+
 func (a *API) previewImport(w http.ResponseWriter, r *http.Request, s Session) {
 	if !admin(w, s) {
 		return
@@ -421,10 +474,10 @@ func (a *API) importRow(ctx context.Context, tx pgx.Tx, actor, importID string, 
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO students(id,name,level) VALUES($1,$2,$3)", studentID, row.StudentName, row.Level); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO students(id,name,level,mobile,email,birth_year_month) VALUES($1,$2,$3,$4,$5,$6)", studentID, row.StudentName, row.Level, row.Mobile, row.Email, row.BirthYearMonth); err != nil {
 		return err
 	}
-	if err = audit(ctx, tx, actor, "student.imported", studentID, map[string]any{"importId": importID, "row": row.Row, "name": row.StudentName, "level": row.Level}); err != nil {
+	if err = audit(ctx, tx, actor, "student.imported", studentID, map[string]any{"importId": importID, "row": row.Row, "name": row.StudentName, "level": row.Level, "mobile": row.Mobile, "email": row.Email, "birthYearMonth": row.BirthYearMonth}); err != nil {
 		return err
 	}
 	for _, g := range row.Guardians {

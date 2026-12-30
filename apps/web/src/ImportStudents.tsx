@@ -40,7 +40,7 @@ export default function ImportStudents({ csrfToken, expired, t, onImported }: Pr
   const problems = preview ? preview.rows.filter(row => row.errors.length) : [];
   return <section className="section-gap" aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`}>{t('Import from Excel', '從 Excel 匯入')}</h2>
-    <p className="muted">{t('Move swimmers, guardians and remaining credits from your previous records. Use one row per swimmer. New guardian accounts get no email until you send their invitation from Invitations.', '從舊紀錄轉移學員、家長及剩餘堂數。每位學員一行。新家長帳戶不會收到電郵，直至你在「邀請紀錄」發送邀請。')}</p>
+    <p className="muted">{t('Move swimmers (name, level, mobile, email, birth year & month), guardians and remaining credits from your previous records. Use one row per swimmer. New guardian accounts get no email until you send their invitation from Invitations.', '從舊紀錄轉移學員（姓名、程度、手機號碼、電郵、出生年月）、家長及剩餘堂數。每位學員一行。新家長帳戶不會收到電郵，直至你在「邀請紀錄」發送邀請。')}</p>
     <p><a className="action-link" href="/api/v1/imports/template" download>{t('Download the template', '下載範本')}</a></p>
     <label htmlFor={`${id}-file`}>{t('Excel file (.xlsx)', 'Excel 檔案（.xlsx）')}</label>
     <input id={`${id}-file`} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy}

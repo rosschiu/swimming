@@ -85,6 +85,36 @@ it('keeps administrator form input after failed save and sends CSRF token', asyn
   expect(api).toHaveBeenCalledWith('/api/v1/students', expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf-value' }) }));
 });
 
+it('creates and displays student mobile, email, and birth year-month fields', async () => {
+  const created = { id: 'chris', name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05', version: 1 };
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
+    const path = String(input);
+    if (path.endsWith('/auth/me')) return response({ user: { id: 'admin', name: 'Alex', role: 'admin' }, csrfToken: 'csrf-value' });
+    if (path.endsWith('/students') && options?.method === 'POST') {
+      bodies.push(JSON.parse(String(options.body)));
+      return response(created, 201);
+    }
+    if (path.endsWith('/students/chris')) return response(created);
+    if (path.endsWith('/students')) return response({ items: [amy] });
+    return response({ items: [], recoveries: [], bookingValidity: { validityRule: 'lesson_end', version: 1 } });
+  }));
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('button', { name: 'Add student' }));
+  await user.type(screen.getByLabelText('Student name'), 'Chris Wong');
+  await user.type(screen.getByLabelText('Swimming level'), 'Intermediate');
+  await user.type(screen.getByLabelText('Mobile'), '9123 4567');
+  await user.type(screen.getByLabelText('Email'), 'chris@example.com');
+  await user.type(screen.getByLabelText('Birth year and month'), '2018-05');
+  await user.click(screen.getByRole('button', { name: 'Save student' }));
+  expect(await screen.findByRole('heading', { name: 'Chris Wong' })).toBeVisible();
+  expect(bodies[0]).toEqual({ name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05' });
+  expect(screen.getByRole('link', { name: '9123 4567' })).toHaveAttribute('href', 'tel:91234567');
+  expect(screen.getByRole('link', { name: 'chris@example.com' })).toHaveAttribute('href', 'mailto:chris@example.com');
+  expect(screen.getByText('2018-05')).toBeVisible();
+});
+
 it('explains stale edits without discarding entered changes', async () => {
   mockAPI('admin', 409); const user = userEvent.setup(); render(<App />);
   await user.click(await screen.findByRole('link', { name: /Amy Chan/ }));
