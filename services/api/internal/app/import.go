@@ -38,6 +38,7 @@ var importColumns = []importColumn{
 	{"mobile", "Mobile", "手機號碼", []string{"Student mobile", "Phone", "手提電話", "聯絡電話"}},
 	{"email", "Email", "電郵", []string{"Student email", "學員電郵"}},
 	{"birthYearMonth", "Birth year and month", "出生年月", []string{"Birth month", "Birth year/month", "出生年份及月份"}},
+	{"gender", "Gender", "性別", []string{"Sex", "Student gender", "學員性別"}},
 	{"guardian", "Guardian name", "家長姓名", nil},
 	{"guardianEmail", "Guardian email", "家長電郵", nil},
 	{"guardian2", "Second guardian name", "第二位家長姓名", nil},
@@ -59,6 +60,7 @@ type ImportRow struct {
 	Mobile         string           `json:"mobile,omitempty"`
 	Email          string           `json:"email,omitempty"`
 	BirthYearMonth string           `json:"birthYearMonth,omitempty"`
+	Gender         string           `json:"gender,omitempty"`
 	Guardians      []ImportGuardian `json:"guardians"`
 	Credits        int              `json:"credits"`
 	ExpiresOn      string           `json:"expiresOn,omitempty"`
@@ -103,7 +105,7 @@ func (a *API) importTemplate(w http.ResponseWriter, r *http.Request, s Session) 
 	for i, c := range importColumns {
 		header[i] = c.en
 	}
-	example := []string{"Example Swimmer", "Beginner", "9123 4567", "swimmer@example.com", "2018-05", "Example Guardian", "guardian@example.com", "", "", "8", a.now().In(hongKong).AddDate(0, 6, 0).Format("2006-01-02")}
+	example := []string{"Example Swimmer", "Beginner", "9123 4567", "swimmer@example.com", "2018-05", "Female", "Example Guardian", "guardian@example.com", "", "", "8", a.now().In(hongKong).AddDate(0, 6, 0).Format("2006-01-02")}
 	w.Header().Set("Content-Type", xlsxMediaType)
 	w.Header().Set("Content-Disposition", `attachment; filename="swimcoach-import-template.xlsx"`)
 	w.Header().Set("Cache-Control", "no-store")
@@ -226,6 +228,13 @@ func (a *API) buildImportPreview(ctx context.Context, tx pgx.Tx, data []byte, sh
 				row.BirthYearMonth = ym
 			} else {
 				problem("Birth year and month must be YYYY-MM (for example 2018-05).")
+			}
+		}
+		if rawGender := cell(raw, "gender"); rawGender != "" {
+			if gender, ok := normalizeStudentGender(rawGender); ok {
+				row.Gender = gender
+			} else {
+				problem("Gender must be Male, Female, Other, or Prefer not to say.")
 			}
 		}
 		for _, g := range [][2]string{{"guardian", "guardianEmail"}, {"guardian2", "guardian2Email"}} {
@@ -474,10 +483,10 @@ func (a *API) importRow(ctx context.Context, tx pgx.Tx, actor, importID string, 
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO students(id,name,level,mobile,email,birth_year_month) VALUES($1,$2,$3,$4,$5,$6)", studentID, row.StudentName, row.Level, row.Mobile, row.Email, row.BirthYearMonth); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO students(id,name,level,mobile,email,birth_year_month,gender) VALUES($1,$2,$3,$4,$5,$6,$7)", studentID, row.StudentName, row.Level, row.Mobile, row.Email, row.BirthYearMonth, row.Gender); err != nil {
 		return err
 	}
-	if err = audit(ctx, tx, actor, "student.imported", studentID, map[string]any{"importId": importID, "row": row.Row, "name": row.StudentName, "level": row.Level, "mobile": row.Mobile, "email": row.Email, "birthYearMonth": row.BirthYearMonth}); err != nil {
+	if err = audit(ctx, tx, actor, "student.imported", studentID, map[string]any{"importId": importID, "row": row.Row, "name": row.StudentName, "level": row.Level, "mobile": row.Mobile, "email": row.Email, "birthYearMonth": row.BirthYearMonth, "gender": row.Gender}); err != nil {
 		return err
 	}
 	for _, g := range row.Guardians {

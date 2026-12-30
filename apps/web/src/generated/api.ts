@@ -1530,6 +1530,7 @@ export interface components {
             mobile?: string;
             email?: string;
             birthYearMonth?: string;
+            gender?: string;
             version: number;
         };
         Auth: {
@@ -2626,6 +2627,7 @@ export interface components {
             mobile?: string;
             email?: string;
             birthYearMonth?: string;
+            gender?: string;
             guardians: components["schemas"]["ImportGuardian"][];
             credits: number;
             /** Format: date */

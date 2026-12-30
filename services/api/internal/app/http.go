@@ -44,6 +44,7 @@ type Student struct {
 	Mobile         string `json:"mobile,omitempty"`
 	Email          string `json:"email,omitempty"`
 	BirthYearMonth string `json:"birthYearMonth,omitempty"`
+	Gender         string `json:"gender,omitempty"`
 	Version        int    `json:"version"`
 }
 type Session struct {
@@ -349,7 +350,7 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request, s Session) {
 const studentScope = "($1='admin' OR ($1='tier1_admin' AND " + tier1CoachStudentPredicate + ") OR EXISTS(SELECT 1 FROM student_access sa WHERE sa.student_id=st.id AND sa.user_id=$2 AND sa.kind=CASE $1 WHEN 'parent' THEN 'guardian' WHEN 'coach' THEN 'coach' WHEN 'student' THEN 'self' END))"
 
 func (a *API) listStudents(w http.ResponseWriter, r *http.Request, s Session) {
-	rows, err := a.db.Query(r.Context(), "SELECT st.id,st.name,st.level,st.mobile,st.email,st.birth_year_month,st.version FROM students st WHERE "+studentScope+" ORDER BY st.name,st.id", s.User.Role, s.User.ID)
+	rows, err := a.db.Query(r.Context(), "SELECT st.id,st.name,st.level,st.mobile,st.email,st.birth_year_month,st.gender,st.version FROM students st WHERE "+studentScope+" ORDER BY st.name,st.id", s.User.Role, s.User.ID)
 	if err != nil {
 		internal(w, err)
 		return
@@ -358,7 +359,7 @@ func (a *API) listStudents(w http.ResponseWriter, r *http.Request, s Session) {
 	items := []Student{}
 	for rows.Next() {
 		var x Student
-		if err = rows.Scan(&x.ID, &x.Name, &x.Level, &x.Mobile, &x.Email, &x.BirthYearMonth, &x.Version); err != nil {
+		if err = rows.Scan(&x.ID, &x.Name, &x.Level, &x.Mobile, &x.Email, &x.BirthYearMonth, &x.Gender, &x.Version); err != nil {
 			internal(w, err)
 			return
 		}
@@ -372,7 +373,7 @@ func (a *API) listStudents(w http.ResponseWriter, r *http.Request, s Session) {
 }
 func (a *API) getStudent(w http.ResponseWriter, r *http.Request, s Session) {
 	var x Student
-	err := a.db.QueryRow(r.Context(), "SELECT st.id,st.name,st.level,st.mobile,st.email,st.birth_year_month,st.version FROM students st WHERE "+studentScope+" AND st.id=$3", s.User.Role, s.User.ID, r.PathValue("id")).Scan(&x.ID, &x.Name, &x.Level, &x.Mobile, &x.Email, &x.BirthYearMonth, &x.Version)
+	err := a.db.QueryRow(r.Context(), "SELECT st.id,st.name,st.level,st.mobile,st.email,st.birth_year_month,st.gender,st.version FROM students st WHERE "+studentScope+" AND st.id=$3", s.User.Role, s.User.ID, r.PathValue("id")).Scan(&x.ID, &x.Name, &x.Level, &x.Mobile, &x.Email, &x.BirthYearMonth, &x.Gender, &x.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Student not found")
 		return
@@ -444,6 +445,23 @@ func normalizeBirthYearMonth(raw string) (string, bool) {
 	}
 	return parts[0] + "-" + strings.Repeat("0", 2-len(strconv.Itoa(month))) + strconv.Itoa(month), true
 }
+func normalizeStudentGender(raw string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return "", true
+	case "male", "m", "boy", "男", "男性":
+		return "male", true
+	case "female", "f", "girl", "女", "女性":
+		return "female", true
+	case "other", "non-binary", "nonbinary", "其他":
+		return "other", true
+	case "prefer_not_to_say", "prefer not to say", "不願透露":
+		return "prefer_not_to_say", true
+	default:
+		return "", false
+	}
+}
 func validateStudent(x *Student) bool {
 	x.Name = strings.TrimSpace(x.Name)
 	x.Level = strings.TrimSpace(x.Level)
@@ -462,9 +480,14 @@ func validateStudent(x *Student) bool {
 	if !ok {
 		return false
 	}
+	gender, ok := normalizeStudentGender(x.Gender)
+	if !ok {
+		return false
+	}
 	x.Mobile = mobile
 	x.Email = email
 	x.BirthYearMonth = ym
+	x.Gender = gender
 	return true
 }
 func (a *API) createStudent(w http.ResponseWriter, r *http.Request, s Session) {
@@ -478,13 +501,14 @@ func (a *API) createStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		Mobile         string `json:"mobile"`
 		Email          string `json:"email"`
 		BirthYearMonth string `json:"birthYearMonth"`
+		Gender         string `json:"gender"`
 	}
 	if !decode(w, r, &input) {
 		return
 	}
-	x := Student{Name: input.Name, Level: input.Level, Mobile: input.Mobile, Email: input.Email, BirthYearMonth: input.BirthYearMonth, Version: 1}
+	x := Student{Name: input.Name, Level: input.Level, Mobile: input.Mobile, Email: input.Email, BirthYearMonth: input.BirthYearMonth, Gender: input.Gender, Version: 1}
 	if !validateStudent(&x) {
-		fail(w, 422, "validation_error", "Provide a valid name, level, and optional mobile, email, and birth year-month (YYYY-MM)")
+		fail(w, 422, "validation_error", "Provide a valid name, level, and optional mobile, email, birth year-month (YYYY-MM), and gender")
 		return
 	}
 	id, err := RandomToken()
@@ -502,7 +526,7 @@ func (a *API) createStudent(w http.ResponseWriter, r *http.Request, s Session) {
 	if !a.currentAdminAccess(w, r, s, tx) {
 		return
 	}
-	if _, err = tx.Exec(r.Context(), "INSERT INTO students(id,name,level,mobile,email,birth_year_month) VALUES($1,$2,$3,$4,$5,$6)", x.ID, x.Name, x.Level, x.Mobile, x.Email, x.BirthYearMonth); err != nil {
+	if _, err = tx.Exec(r.Context(), "INSERT INTO students(id,name,level,mobile,email,birth_year_month,gender) VALUES($1,$2,$3,$4,$5,$6,$7)", x.ID, x.Name, x.Level, x.Mobile, x.Email, x.BirthYearMonth, x.Gender); err != nil {
 		internal(w, err)
 		return
 	}
@@ -528,14 +552,15 @@ func (a *API) updateStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		Mobile         string `json:"mobile"`
 		Email          string `json:"email"`
 		BirthYearMonth string `json:"birthYearMonth"`
+		Gender         string `json:"gender"`
 		Version        int    `json:"version"`
 	}
 	if !decode(w, r, &input) {
 		return
 	}
-	x := Student{ID: r.PathValue("id"), Name: input.Name, Level: input.Level, Mobile: input.Mobile, Email: input.Email, BirthYearMonth: input.BirthYearMonth, Version: input.Version}
+	x := Student{ID: r.PathValue("id"), Name: input.Name, Level: input.Level, Mobile: input.Mobile, Email: input.Email, BirthYearMonth: input.BirthYearMonth, Gender: input.Gender, Version: input.Version}
 	if !validateStudent(&x) || x.Version < 1 {
-		fail(w, 422, "validation_error", "Provide a valid name, level, version, and optional mobile, email, and birth year-month (YYYY-MM)")
+		fail(w, 422, "validation_error", "Provide a valid name, level, version, and optional mobile, email, birth year-month (YYYY-MM), and gender")
 		return
 	}
 	tx, err := a.db.Begin(r.Context())
@@ -548,7 +573,7 @@ func (a *API) updateStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	var before Student
-	err = tx.QueryRow(r.Context(), "SELECT id,name,level,mobile,email,birth_year_month,version FROM students WHERE id=$1 FOR UPDATE", x.ID).Scan(&before.ID, &before.Name, &before.Level, &before.Mobile, &before.Email, &before.BirthYearMonth, &before.Version)
+	err = tx.QueryRow(r.Context(), "SELECT id,name,level,mobile,email,birth_year_month,gender,version FROM students WHERE id=$1 FOR UPDATE", x.ID).Scan(&before.ID, &before.Name, &before.Level, &before.Mobile, &before.Email, &before.BirthYearMonth, &before.Gender, &before.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "not_found", "Student not found")
 		return
@@ -562,7 +587,7 @@ func (a *API) updateStudent(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	x.Version++
-	if _, err = tx.Exec(r.Context(), "UPDATE students SET name=$2,level=$3,mobile=$4,email=$5,birth_year_month=$6,version=$7 WHERE id=$1", x.ID, x.Name, x.Level, x.Mobile, x.Email, x.BirthYearMonth, x.Version); err != nil {
+	if _, err = tx.Exec(r.Context(), "UPDATE students SET name=$2,level=$3,mobile=$4,email=$5,birth_year_month=$6,gender=$7,version=$8 WHERE id=$1", x.ID, x.Name, x.Level, x.Mobile, x.Email, x.BirthYearMonth, x.Gender, x.Version); err != nil {
 		internal(w, err)
 		return
 	}

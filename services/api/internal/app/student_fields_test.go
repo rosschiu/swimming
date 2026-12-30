@@ -9,12 +9,20 @@ func TestStudentContactAndBirthMonthValidation(t *testing.T) {
 		Mobile:         " +852 9123-4567 ",
 		Email:          " AMY@Example.COM ",
 		BirthYearMonth: "2018/5",
+		Gender:         "女",
 	}
 	if !validateStudent(&s) {
 		t.Fatalf("expected valid student, got rejected: %+v", s)
 	}
-	if s.Name != "Amy Chan" || s.Level != "Beginner" || s.Mobile != "+852 9123-4567" || s.Email != "amy@example.com" || s.BirthYearMonth != "2018-05" {
+	if s.Name != "Amy Chan" || s.Level != "Beginner" || s.Mobile != "+852 9123-4567" || s.Email != "amy@example.com" || s.BirthYearMonth != "2018-05" || s.Gender != "female" {
 		t.Fatalf("unexpected normalized student: %+v", s)
+	}
+
+	if g, ok := normalizeStudentGender("Male"); !ok || g != "male" {
+		t.Fatalf("expected Male -> male, got %q %v", g, ok)
+	}
+	if _, ok := normalizeStudentGender("unknown"); ok {
+		t.Fatal("expected unknown gender to fail")
 	}
 
 	// Empty optional fields remain valid.

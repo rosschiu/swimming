@@ -85,8 +85,8 @@ it('keeps administrator form input after failed save and sends CSRF token', asyn
   expect(api).toHaveBeenCalledWith('/api/v1/students', expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf-value' }) }));
 });
 
-it('creates and displays student mobile, email, and birth year-month fields', async () => {
-  const created = { id: 'chris', name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05', version: 1 };
+it('creates and displays student mobile, email, birth year-month, and gender fields', async () => {
+  const created = { id: 'chris', name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05', gender: 'male', version: 1 };
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, options?: RequestInit) => {
     const path = String(input);
@@ -107,9 +107,11 @@ it('creates and displays student mobile, email, and birth year-month fields', as
   await user.type(screen.getByLabelText('Mobile'), '9123 4567');
   await user.type(screen.getByLabelText('Email'), 'chris@example.com');
   await user.type(screen.getByLabelText('Birth year and month'), '2018-05');
+  await user.selectOptions(screen.getByLabelText('Gender'), 'male');
   await user.click(screen.getByRole('button', { name: 'Save student' }));
   expect(await screen.findByRole('heading', { name: 'Chris Wong' })).toBeVisible();
-  expect(bodies[0]).toEqual({ name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05' });
+  expect(bodies[0]).toEqual({ name: 'Chris Wong', level: 'Intermediate', mobile: '9123 4567', email: 'chris@example.com', birthYearMonth: '2018-05', gender: 'male' });
+  expect(screen.getByText('Male')).toBeVisible();
   expect(screen.getByRole('link', { name: '9123 4567' })).toHaveAttribute('href', 'tel:91234567');
   expect(screen.getByRole('link', { name: 'chris@example.com' })).toHaveAttribute('href', 'mailto:chris@example.com');
   expect(screen.getByText('2018-05')).toBeVisible();
